@@ -18,7 +18,9 @@ docker compose up
 
 Then open <http://localhost:3000> in **Chrome**.
 
-No `.env` file and no API keys are needed. With none set, the app runs in browser voice mode and the whole flow still works. The first build takes a few minutes.
+It starts with no `.env` file and no API keys. Without them it runs in browser voice mode and the whole flow still works. The first build takes a few minutes.
+
+> **Keys are recommended.** Browser voice mode is a fallback. It understands the other languages through a fixed word list, and it can only speak a language the device has a voice for. With `ANTHROPIC_API_KEY` and `ELEVENLABS_API_KEY` set, free speech in all ten languages is transcribed and understood far more reliably, and every reply is spoken in a natural voice. That is the experience the app is built for. See [Two voice modes](#two-voice-modes) to set them up.
 
 ## Try it in one minute
 
