@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // A self-contained server in .next/standalone, so the Docker image carries
+  // only what it needs to run.
+  output: "standalone",
 };
 
 export default nextConfig;

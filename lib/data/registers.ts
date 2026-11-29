@@ -1,0 +1,88 @@
+import { addDays, daysBetween } from "../extract/dates";
+import { wordSet } from "../extract/normalize";
+import { tokenize } from "../extract/numbers";
+import { each, personName, type Pack } from "../i18n";
+import { LIMITS, needsReferral } from "../rules/alerts";
+import type { Line, Patient, Visit } from "../types";
+
+// One spoken visit, three registers. Each view below is derived from the same
+// saved visits, which is the point: she records once.
+
+export interface DueRow {
+  patient: Patient;
+  /** ISO date of the next visit, from her last visit or the seeded schedule. */
+  due?: string;
+  /** Negative when overdue. */
+  inDays?: number;
+  lastVisit?: Visit;
+}
+
+/** Who to see next, soonest first. */
+export function dueList(patients: Patient[], visits: Visit[], today: string): DueRow[] {
+  const rows = patients.map((patient) => {
+    const mine = visits.filter((v) => v.patientId === patient.id).sort((a, b) => b.createdAt - a.createdAt);
+    const lastVisit = mine[0];
+    const due = lastVisit?.nextVisit ?? (lastVisit ? undefined : patient.nextDue);
+    return { patient, due, lastVisit, inDays: due ? daysBetween(today, due) : undefined };
+  });
+  return rows.sort((a, b) => (a.inDays ?? 9999) - (b.inDays ?? 9999));
+}
+
+export interface MonthlyReport {
+  /** yyyy-mm */
+  month: string;
+  visits: number;
+  women: number;
+  highBp: number;
+  referrals: number;
+  ifaNotTaken: number;
+  withDangerSigns: number;
+  incomplete: number;
+}
+
+/** The counts the monthly report asks for, for the month containing `today`. */
+export function monthlyReport(visits: Visit[], today: string): MonthlyReport {
+  const month = today.slice(0, 7);
+  const mine = visits.filter((v) => v.date.startsWith(month));
+  const isHigh = (v: Visit) => !!v.bp && (v.bp.sys >= LIMITS.highBp.sys || v.bp.dia >= LIMITS.highBp.dia);
+  return {
+    month,
+    visits: mine.length,
+    women: new Set(mine.map((v) => v.patientId)).size,
+    highBp: mine.filter(isHigh).length,
+    referrals: mine.filter((v) => needsReferral(v.alerts)).length,
+    ifaNotTaken: mine.filter((v) => v.ifa === false).length,
+    withDangerSigns: mine.filter((v) => (v.symptoms?.length ?? 0) > 0).length,
+    incomplete: mine.filter((v) => v.pendingFields.length > 0).length,
+  };
+}
+
+const TODAY_WORDS = wordSet("aaj", "आज", "today");
+const DAY_AFTER_WORDS = wordSet("parson", "parso", "परसों", "परसो");
+const COUNT_WORDS = wordSet("kitne", "kitni", "kitna", "कितने", "कितनी", "कितना", "many");
+const DAY = wordSet("day", "din", "दिन");
+const AFTER = wordSet("after", "baad", "बाद");
+
+/**
+ * Answer a spoken question from the saved visits: "Kal kiske ghar jaana hai?"
+ * Handles whose home is due on a given day and how many visits are recorded.
+ */
+export function answerQuestion(text: string, ctx: { today: string; patients: Patient[]; visits: Visit[] }): Line {
+  const sq = tokenize(text).map((t) => t.sq);
+  const aboutToday = sq.some((w) => TODAY_WORDS.has(w));
+  // "parson", or the English "day after tomorrow"
+  const aboutDayAfter = sq.some((w, i) => DAY_AFTER_WORDS.has(w) || (DAY.has(w) && AFTER.has(sq[i + 1] ?? "")));
+
+  if (aboutToday && sq.some((w) => COUNT_WORDS.has(w))) {
+    const n = ctx.visits.filter((v) => v.date === ctx.today).length;
+    return { text: each((p) => p.visitsToday(n)) };
+  }
+
+  const offset = aboutDayAfter ? 2 : aboutToday ? 0 : 1;
+  const day = addDays(ctx.today, offset);
+  const label = (p: Pack) => [p.dayWord.today, p.dayWord.tomorrow, p.dayWord.dayAfter][offset];
+  const due = dueList(ctx.patients, ctx.visits, ctx.today).filter((r) => r.due === day);
+
+  if (!due.length) return { text: each((p) => p.dueNone(label(p))) };
+  return { text: each((p, l) => p.dueSome(label(p), due.map((r) => personName(l, r.patient)))) };
+}
