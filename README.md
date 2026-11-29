@@ -6,6 +6,8 @@ It speaks and listens in ten languages: English, Hindi, Bengali, Marathi, Telugu
 
 Built for the Wispr Flow x Scaler "Build for Bharat" hackathon, Round 2. Theme: Healthcare access.
 
+**Live:** <https://bol-didi.vercel.app>. Open it in Chrome. It runs in hosted voice mode (ElevenLabs and Claude); the Docker build below runs without keys.
+
 ![Bol Didi after a visit is spoken: the visit card filled in, a red referral alert for high BP with swelling, and the visit in the ANC register](docs/screenshot.png)
 
 ## Run it
