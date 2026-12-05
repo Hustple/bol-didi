@@ -12,7 +12,7 @@ Related files: [decision.md](decision.md) (why things are the way they are) · [
 
 _What is being worked on right now. One to three lines._
 
-- 2026-12-05: worked through the playbook gap plan (P0 code + P1 pitch material). Not committed yet. Not yet checked by hand in Chrome.
+- 2026-12-06: playbook gap work committed (`57801af`) and pushed to `origin/feat/your-feature-name` (not merged to `main`, so the live Vercel site is unchanged). Not yet checked by hand in Chrome.
 
 ## Next
 
@@ -22,7 +22,7 @@ _The next concrete steps, in order._
 2. **One hosted run with keys** (`.env`): note the Σ ms per turn and the `[bol-didi] extract usage` log lines. Fill the **[measure]** gaps in `pitch/qa.md`, then decide D17 (Opus or Haiku).
 3. **Fill in `pitch/wispr.md`** (your own Flow usage and 1–2 observations; only you can write this).
 4. Record a backup screen video of the demo (`pitch/demo-script.md` checklist).
-5. Commit, then redeploy to Vercel so the live link has the fixes.
+5. Open a pull request from `feat/your-feature-name` and merge it to `main` (or point Vercel at the branch) so the live link gets the fixes.
 6. Optional (P2): romanized Tamil/Kannada words in `lib/extract/lexicon/ta.ts` and `kn.ts`.
 
 ## Blocked / dead ends
@@ -45,7 +45,7 @@ _Update this when something here changes._
 | Run | `npm install && npm run dev` → <http://localhost:3000> in Chrome. Or `docker compose up` |
 | Check | `npm test` · `npx tsc --noEmit` · `npm run lint` · `npm run build` |
 | Keys | Optional. `.env` from `.env.example`: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`. There is no `.env` locally as of 2026-12-05 |
-| Git | Local repo in `bol-didi/`. Latest commit `eebd1ef` (2026-11-29) |
+| Git | `origin` = github.com/Hustple/bol-didi, `upstream` = lakshay007/bol-didi. Work is on `feat/your-feature-name` (pushed); `main` is at `eebd1ef` |
 | Health | 2026-12-05 (after this session's changes): 188/188 tests, typecheck, lint and build pass. UI changes (tones, timings panel) not yet checked in a browser |
 | Pitch | `pitch/demo-script.md`, `pitch/qa.md`, `pitch/business.md`, `pitch/wispr.md` (template). Deck: <https://claude.ai/artifact/FnFYAGjzdknov7YNwiG2nD> (private to you until shared) |
 
