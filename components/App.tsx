@@ -11,8 +11,9 @@ import { understand } from "@/lib/extract/understand";
 import { initialState, step, type FlowState } from "@/lib/flow/machine";
 import { alertText, fieldSpoken } from "@/lib/flow/speech";
 import { isLang, LANG_INFO, PACKS, type Lang, type Pack } from "@/lib/i18n";
-import type { FieldKey, Line, Visit } from "@/lib/types";
+import type { FieldKey, Heard, Line, Visit } from "@/lib/types";
 import { browserSttSupported, hostedSttSupported, listen, SttError, type ListenSession, type SttMode, type SttProblem } from "@/lib/voice/stt";
+import { playCue, unlockCues } from "@/lib/voice/cues";
 import { browserVoices, createSpeaker, type Speaker } from "@/lib/voice/tts";
 
 type Ui = "idle" | "listening" | "thinking" | "speaking";
@@ -35,6 +36,17 @@ interface Sample {
   text: string;
   /** What tapping it does, in the screen's language. */
   label: string;
+}
+
+/** How long each step of the last turn took, in ms. */
+interface TurnTiming {
+  /** Upload and transcription. Hosted listening only. */
+  stt?: number;
+  /** Rule parser, plus Claude when it was asked. */
+  understand: number;
+  /** From the reply being ready to its first sound, including fetching hosted audio. */
+  speak?: number;
+  source: Heard["source"];
 }
 
 const NO_CAPS: Caps = { stt: false, tts: false, llm: false };
@@ -114,6 +126,7 @@ export default function App() {
   const [uiLang, setUiLang] = useState<Lang>("en");
   const [voiceLang, setVoiceLang] = useState<Lang>("en");
   const [sheet, setSheet] = useState<SheetMode | null>(null);
+  const [timing, setTiming] = useState<TurnTiming | null>(null);
 
   const flowRef = useRef(flow);
   const dbRef = useRef<Db | null>(null);
@@ -127,6 +140,11 @@ export default function App() {
   const micRef = useRef<HTMLButtonElement>(null);
   const speaker = useRef<Speaker | null>(null);
   const typeRef = useRef<HTMLInputElement>(null);
+  /** Transcription time of the utterance being handled, set by the hosted recogniser. */
+  const sttMs = useRef<number | undefined>(undefined);
+  const onTranscribed = useCallback((ms: number) => {
+    sttMs.current = ms;
+  }, []);
 
   const p = PACKS[uiLang];
   const t = p.ui;
@@ -212,6 +230,9 @@ export default function App() {
         setUi("thinking");
 
         const midVisit = state.phase === "confirming" || state.phase === "asking" || state.phase === "cancelling";
+        const stt = sttMs.current;
+        sttMs.current = undefined;
+        const understandFrom = performance.now();
         const understood = await understand(text, {
           today: b.today,
           patients: current.patients,
@@ -222,6 +243,7 @@ export default function App() {
           lang,
         });
         if (mine !== run.current) return;
+        const understandMs = Math.round(performance.now() - understandFrom);
 
         const out = step(state, understood, {
           today: b.today,
@@ -238,14 +260,24 @@ export default function App() {
           setDb(next);
           saveDb(next);
           setLastSaved(out.saved);
+          void playCue("saved");
         }
         if (out.say.length) setLines(out.say);
 
         setUi("speaking");
+        const speakFrom = performance.now();
+        let speakMs: number | undefined;
         await speaker.current?.speakAll(
           out.say.map((l) => l.text[lang]),
           lang,
+          () => {
+            speakMs = Math.round(performance.now() - speakFrom);
+            const turn: TurnTiming = { stt, understand: understandMs, speak: speakMs, source: understood.source };
+            setTiming(turn);
+            console.info("[bol-didi] turn ms", { ...turn, total: (stt ?? 0) + understandMs + speakMs });
+          },
         );
+        if (speakMs === undefined) setTiming({ stt, understand: understandMs, source: understood.source });
         if (mine !== run.current) return;
 
         // The reply window: the mic opens by itself for six seconds.
@@ -254,14 +286,18 @@ export default function App() {
           setUi("idle");
           return;
         }
+        // The tone first, so it is not in the recording.
+        await playCue("open");
+        if (mine !== run.current) return;
         setUi("listening");
-        const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel });
+        const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onTranscribed });
         session.current = s;
         tapSession.current = true;
         s.autoStop({ silenceMs: 1400, waitMs: 6000 });
         try {
           const reply = await s.result;
           if (mine !== run.current) return;
+          void playCue("close");
           if (!reply.trim()) {
             setUi("idle");
             return;
@@ -273,7 +309,7 @@ export default function App() {
         }
       }
     },
-    [report, setMicLevel, sttMode],
+    [onTranscribed, report, setMicLevel, sttMode],
   );
 
   /** Drop whatever is in flight and start a fresh turn. */
@@ -283,6 +319,7 @@ export default function App() {
     session.current?.cancel();
     session.current = null;
     speaker.current?.unlock();
+    unlockCues();
     setProblem(null);
     return run.current;
   }, []);
@@ -303,18 +340,21 @@ export default function App() {
     pressedAt.current = performance.now();
     tapSession.current = false;
     setInterim("");
+    void playCue("open");
     setUi("listening");
-    const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel });
+    const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onTranscribed });
     session.current = s;
     s.result.then(
       (text) => {
-        if (mine === run.current) void handle(text, mine);
+        if (mine !== run.current) return;
+        if (text.trim()) void playCue("close");
+        void handle(text, mine);
       },
       (err) => {
         if (mine === run.current) report(err);
       },
     );
-  }, [handle, interrupt, report, setMicLevel, sttMode, ui]);
+  }, [handle, interrupt, onTranscribed, report, setMicLevel, sttMode, ui]);
 
   const releaseMic = useCallback(() => {
     const s = session.current;
@@ -432,12 +472,14 @@ export default function App() {
           engine: hostedStt ? "ElevenLabs Scribe" : boot.browserStt ? t.engineBrowserStt : t.engineNoStt,
           note: hostedStt ? t.noteHostedStt : boot.browserStt ? t.keyNotSet("ElevenLabs") : `${t.noteUseChrome} ${t.keyNotSet("ElevenLabs")}`,
           hosted: hostedStt,
+          ms: timing?.stt,
         },
         {
           step: t.stepUnderstand,
           engine: boot.caps.llm ? "Claude" : t.engineRules,
           note: boot.caps.llm ? t.noteClaude : t.keyNotSet("Anthropic"),
           hosted: boot.caps.llm,
+          ms: timing?.understand,
         },
         {
           step: t.stepSpeak,
@@ -448,6 +490,7 @@ export default function App() {
               ? t.keyNotSet("ElevenLabs")
               : `${t.noteNoVoice(voiceName)} ${t.keyNotSet("ElevenLabs")}`,
           hosted: boot.caps.tts,
+          ms: timing?.speak,
         },
       ]
     : [];
@@ -645,9 +688,15 @@ export default function App() {
                     <p className="pipe-step">{st.step}</p>
                     <p className="pipe-engine">{st.engine}</p>
                     <p className="pipe-note">{st.note}</p>
+                    {st.ms !== undefined && <p className="pipe-ms">{st.ms} ms</p>}
                   </li>
                 ))}
               </ol>
+              {timing && (
+                <p className="pipe-total">
+                  Σ {(timing.stt ?? 0) + timing.understand + (timing.speak ?? 0)} ms · {timing.source}
+                </p>
+              )}
               <p className="fine">{t.fineprint}</p>
               <button type="button" className="reset" onClick={reset}>
                 {t.reset}

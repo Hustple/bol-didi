@@ -1040,6 +1040,22 @@ ol {
   font-size: 0.875rem;
 }
 
+.pipe-ms,
+.pipe-total {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.pipe-ms {
+  margin-top: 4px;
+  font-weight: 650;
+}
+
+.pipe-total {
+  margin-top: 8px;
+}
+
 .fine {
   max-width: 68ch;
   margin-top: 12px;

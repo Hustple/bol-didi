@@ -85,6 +85,16 @@ describe("the visit conversation", () => {
     expect(report.highBp).toBe(2);
   });
 
+  it("reads back the corrected BP when she corrects herself mid-sentence", () => {
+    const h = harness();
+    const out = h.say("Sunita Devi, saatva mahina, BP 150 by 95, nahi nahi, 140 by 90");
+    expect(h.state().phase).toBe("confirming");
+    expect(h.state().draft!.values.bp).toEqual({ sys: 140, dia: 90 });
+    expect(h.state().draft!.status.bp).toBe("unsure");
+    expect(spoken(out)).toContain("140 बटा 90");
+    expect(spoken(out)).not.toContain("150");
+  });
+
   it("asks 'what should I change?' after a bare no", () => {
     const h = harness();
     h.say("Rekha Kumari paanchva mahina BP 110 by 70");
