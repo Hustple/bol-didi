@@ -328,6 +328,70 @@ function leadingName(toks: Tok[], wholeUtterance: boolean): string | undefined {
   return words.length ? titleCase(words) : undefined;
 }
 
+type NumericField = "bp" | "weight" | "month" | "nextVisit";
+const NUMERIC_FIELDS: NumericField[] = ["bp", "weight", "month", "nextVisit"];
+/** Below CONFIDENT in lib/flow/machine.ts, so a corrected value is shown amber and read back. */
+const CORRECTED = 0.6;
+
+/** Words that take back what was just said: "matlab", "sorry", "I mean". */
+const CORRECTION = wordSet("matlab", "matalab", "sorry", "sori", "wait", "actually", "galat", "मतलब", "सॉरी", "सोरी", "गलत", "रुको");
+const I_MEAN: [string, string] = [key("i"), key("mean")];
+
+/**
+ * Where the speech after her last self-correction starts, or -1. A doubled
+ * negation counts ("nahi nahi", "no no"), and since every language's "no" is
+ * read as "nahi" before parsing, so does "இல்ல இல்ல" or "না না".
+ */
+function correctionEnd(toks: Tok[]): number {
+  let end = -1;
+  toks.forEach((t, i) => {
+    if (CORRECTION.has(t.sq)) end = i + 1;
+    else if (t.sq === I_MEAN[0] && toks[i + 1]?.sq === I_MEAN[1]) end = i + 2;
+    else if (NEGATION.has(t.sq) && NEGATION.has(toks[i + 1]?.sq ?? "")) end = i + 2;
+  });
+  return end;
+}
+
+/** The four number fields, and which field each token was read as. */
+function readNumbers(
+  toks: Tok[],
+  today: string,
+  hint?: FieldKey,
+): { values: Partial<Pick<Extraction, NumericField>>; confidence: Extraction["confidence"]; owner: Map<number, NumericField> } {
+  const used = new Set<number>();
+  const owner = new Map<number, NumericField>();
+  const values: Partial<Pick<Extraction, NumericField>> = {};
+  const confidence: Extraction["confidence"] = {};
+  const claim = (field: NumericField) => used.forEach((i) => owner.has(i) || owner.set(i, field));
+
+  const bp = findBp(toks, used, hint);
+  if (bp) {
+    values.bp = bp.bp;
+    confidence.bp = bp.conf;
+    claim("bp");
+  }
+  const weight = findWeight(toks, used, hint);
+  if (weight) {
+    values.weight = weight.weight;
+    confidence.weight = weight.conf;
+    claim("weight");
+  }
+  const month = findMonth(toks, used, hint);
+  if (month) {
+    values.month = month.month;
+    confidence.month = month.conf;
+    claim("month");
+  }
+  const date = parseDate(toks, today, { permissive: hint === "nextVisit", used });
+  if (date) {
+    values.nextVisit = date.iso;
+    confidence.nextVisit = date.conf;
+    date.used.forEach((i) => used.add(i));
+    claim("nextVisit");
+  }
+  return { values, confidence, owner };
+}
+
 /**
  * Read the register fields out of one utterance with fixed rules. This is the
  * reader that works with no network and no keys, and the cross-check for the
@@ -337,31 +401,31 @@ export function extractRules(text: string, ctx: RuleContext): Extraction {
   const toks = tokenize(text);
   const ex: Extraction = { confidence: {} };
   if (!toks.length) return ex;
-  const used = new Set<number>();
 
-  const bp = findBp(toks, used, ctx.hint);
-  if (bp) {
-    ex.bp = bp.bp;
-    ex.confidence.bp = bp.conf;
-  }
+  const whole = readNumbers(toks, ctx.today, ctx.hint);
+  Object.assign(ex, whole.values);
+  Object.assign(ex.confidence, whole.confidence);
 
-  const weight = findWeight(toks, used, ctx.hint);
-  if (weight) {
-    ex.weight = weight.weight;
-    ex.confidence.weight = weight.conf;
-  }
-
-  const month = findMonth(toks, used, ctx.hint);
-  if (month) {
-    ex.month = month.month;
-    ex.confidence.month = month.conf;
-  }
-
-  const date = parseDate(toks, ctx.today, { permissive: ctx.hint === "nextVisit", used });
-  if (date) {
-    ex.nextVisit = date.iso;
-    ex.confidence.nextVisit = date.conf;
-    date.used.forEach((i) => used.add(i));
+  // "BP 150 by 95, nahi nahi, 140 by 90": she corrected herself mid-sentence.
+  // Read what follows the last correction on its own; a number found there
+  // wins. A bare "140 90" or "aathva" is read as the field she said just
+  // before correcting herself.
+  const from = correctionEnd(toks);
+  if (from > 0 && from < toks.length) {
+    // Relative dates ("agle hafte", "kal") hold no number tokens, so they own none.
+    const before =
+      [...whole.owner].filter(([i]) => i < from).sort((a, b) => b[0] - a[0])[0]?.[1] ??
+      (whole.values.nextVisit !== undefined ? "nextVisit" : undefined);
+    const tail = readNumbers(toks.slice(from), ctx.today, ctx.hint ?? before);
+    for (const field of NUMERIC_FIELDS) {
+      const value = tail.values[field];
+      if (value === undefined) continue;
+      const changed = JSON.stringify(value) !== JSON.stringify(ex[field]);
+      if (!changed) continue;
+      (ex as Record<NumericField, unknown>)[field] = value;
+      // Two values in one breath: show it amber so the read-back settles it.
+      ex.confidence[field] = Math.min(tail.confidence[field] ?? CORRECTED, CORRECTED);
+    }
   }
 
   const symptoms = findSymptoms(toks);

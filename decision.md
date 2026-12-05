@@ -1,0 +1,265 @@
+# Decisions
+
+What we decided, why, and what it costs us. Read the trade-offs before changing any of these.
+
+Decisions D1 to D16 were written up on 2026-12-05 by reading the code as it stood at commit `eebd1ef`. The reasons come from the code comments and the README. Where a reason is my inference and not written in the code, it says so.
+
+## How to add a decision
+
+Copy this block to the bottom. Number decisions in order. Never delete one: if a decision is reversed, set its status to `Replaced by Dn` and add the new one.
+
+```
+## Dn. <short title>
+- Date: yyyy-mm-dd
+- Status: Active | Replaced by Dn | Under review
+- Where: <files>
+
+Decision: what we chose.
+Why: the problem it solves.
+Trade-offs: what we gave up or what can break.
+Watch out: what to check before changing it.
+```
+
+---
+
+## D1. Fixed rules in code decide alerts, never the language model
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/rules/alerts.ts`
+
+Decision: Referral and danger alerts (`bp_severe`, `bp_high_with_signs`, `bp_high`, `bleeding`, `fever`, `ifa_missed`) are fixed thresholds in code. Claude only extracts fields. It is never asked whether a woman is in danger.
+
+Why: An alert must be predictable, testable and the same every time. A model can be wrong or inconsistent, and a missed referral is the worst failure this app can have.
+
+Trade-offs: The rules know only what we wrote. Danger signs outside the 8 symptom codes are not detected. The thresholds (140/90 high, 160/110 severe) are **illustrative, not clinical**.
+
+Watch out: A real deployment must take its thresholds from the programme's antenatal protocol. Change `LIMITS` and `evaluateAlerts` together, and update the tests.
+
+## D2. Impossible values are dropped and asked again, never saved
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/rules/alerts.ts` (`isPlausible`), `lib/flow/machine.ts` (`merge`)
+
+Decision: Systolic must be 70 to 250, diastolic 40 to 140, and diastolic below systolic. The month must be 1 to 9 and the weight 30 to 150 kg. The next visit must fall within 0 to 150 days. A value outside these ranges is treated as misheard: it is removed from the draft and the field is asked again.
+
+Why: The main risk is a misheard number. For example, "150" heard as "15".
+
+Trade-offs: A real but extreme reading cannot be entered. This is acceptable for a prototype, but a real deployment needs an override path.
+
+## D3. Every entry is read back before it is saved
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/flow/machine.ts`, `lib/flow/speech.ts`
+
+Decision: After she speaks, the app reads the fields back and asks "Is that right?". She can correct one field, and only that field is read back again. Weight, symptoms and IFA (`QUICK`) are echoed in passing. BP, month, name and next visit always get their own yes/no turn.
+
+Why: Reading back catches transcription errors before they reach the register.
+
+Trade-offs: Each visit takes more turns. The `QUICK` list trades safety for speed on the fields that do not drive alerts or dates.
+
+## D4. Two readers check each other when keys are set (Claude + rule parser)
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/extract/understand.ts` (`reconcile`)
+
+Decision: With keys set, Claude's reading wins, but the rule parser always runs too. If they disagree on a number (BP, month, weight, next visit), that field's confidence is capped at 0.5 and it shows amber. If only the rule parser found a field, its confidence is capped at 0.6.
+
+Why: Claude can hallucinate or "repair" a number into a likely one. The rule parser is dumb but predictable, so a disagreement is a signal to ask.
+
+Trade-offs: More amber fields and more confirmation turns, even when Claude was right.
+
+Watch out: The thresholds `CONFIDENT = 0.7` (machine.ts), `DISAGREED = 0.5` and `RULES_ONLY = 0.6` work together. Rules-only fields deliberately land below `CONFIDENT`.
+
+## D5. Without keys the app still works end to end
+- Date: 2026-11-29
+- Status: Active
+- Where: `app/api/health`, `lib/voice/stt.ts`, `lib/voice/tts.ts`, `lib/extract/understand.ts`
+
+Decision: There are two voice modes. Browser mode uses Chrome's Web Speech API, the rule parser and the browser's voices. Hosted mode uses ElevenLabs Scribe, Claude and ElevenLabs TTS. Each API route returns `key_not_set` without its key, and the client falls back to the browser engines.
+
+Why: Hackathon judges must be able to run `docker compose up` with no keys. An outage or slow model also must not break a visit.
+
+Trade-offs: Browser mode needs Chrome and a network connection. It can only speak a language the device has a voice for; otherwise the reply is shown as text. Free speech in non-Hindi languages is read through a word list, which is much weaker.
+
+## D6. Claude calls time out after 9 seconds and fall back to rules
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/extract/understand.ts` (`LLM_TIMEOUT_MS`)
+
+Decision: If `/api/extract` is slow, fails or returns an error, the rule parser's answer is used. Short replies (at most 4 words, no fields, intent yes/skip/cancel) skip Claude entirely. A "no" still goes to Claude, because it may carry a correction.
+
+Why: This is a spoken exchange, so latency matters. A 9-second silence is already long.
+
+Trade-offs: On a slow network you silently get the weaker reader. The UI chip shows the mode, but not each fallback.
+
+## D7. Patient data lives only in the browser's localStorage
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/data/store.ts` (key `boldidi.v2`)
+
+Decision: There is no database and the server stores nothing. Five fictional women are seeded on first load.
+
+Why: There is no patient data on any server and no backend to run. It suits a demo.
+
+Trade-offs: Data is lost if browser storage is cleared and does not sync between devices. If storage is full, the save fails silently (`saveDb` catches the error), and the visit stays only on screen for that session. In hosted mode, transcripts and audio still go to ElevenLabs and Anthropic.
+
+Watch out: If the stored shape changes, bump the key (`v2` → `v3`), as was done when alerts became codes. Otherwise old data will load in the wrong shape.
+
+## D8. Alerts are stored as codes, rendered per language
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/types.ts` (`Alert`), `lib/i18n/packs/*`
+
+Decision: A saved visit stores `{code, level, bp, signs}`, not sentences.
+
+Why: The same visit must show correctly when the screen language is switched.
+
+Trade-offs: Old stored data that used text alerts was dropped by bumping the storage key.
+
+## D9. The conversation is a pure state machine
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/flow/machine.ts` (`step`)
+
+Decision: `step(state, heard, ctx) → {state, say, listen, saved?, newPatient?}`. It does no I/O and has no clock of its own: the date and ID generator are passed in through `ctx`.
+
+Why: Every branch can be unit tested (`machine.test.ts`, `languages.test.ts`).
+
+Trade-offs: `components/App.tsx` (663 lines) carries all the side effects: mic, speaker, storage and the hands-free loop. That is where bugs that tests don't catch will live.
+
+## D10. The rule parser is written for Hindi/Hinglish; other languages map onto it
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/extract/lexicon/*`, `lib/extract/rules.ts`
+
+Decision: Before parsing, every word in Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam or Punjabi that means a known concept is replaced with the parser's Hindi word. For example, "மாதம்", "মাস" and "నెల" all become "mahina".
+
+Why: One set of tested rules serves ten languages.
+
+Trade-offs: The parser only understands the words in the lexicon. Grammar, word order and number words in those languages are weak without Claude.
+
+Watch out: Every value in `CANON` must be a word the parser's glossaries already contain.
+
+## D11. Names are matched across scripts by sound
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/extract/script.ts`
+
+Decision: Any Brahmic script is shifted onto Devanagari, then reduced to a sound key. Voicing and aspiration collapse, and "c" and "s" merge. Dental and retroflex consonants stay apart.
+
+Why: A Tamil engine writes Sunita as "சுனிதா", but the register has "सुनीता देवी".
+
+Trade-offs: Two different women with similar-sounding names can collide. That is fine for 5 women, but it needs disambiguation at village scale.
+
+## D12. Numbers are spoken as words in her language
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/voice/spellout.ts`, `lib/voice/spellout-rules.ts` (generated by `scripts/spellout-rules.mjs` from CLDR)
+
+Decision: Before TTS, digits are converted to words ("150" → "एक सौ पचास"). The screen keeps digits.
+
+Why: Voice engines read digits in English even in the middle of a Hindi sentence.
+
+Trade-offs: `spellout-rules.ts` is 910 generated lines. Regenerate it with the script instead of editing it by hand.
+
+## D13. Background voices cannot change a record
+- Date: 2026-11-29
+- Status: Active
+- Where: `lib/flow/machine.ts` (`retries`, `misses`)
+
+Decision: In a reply window, anything that is not a yes, a no or a correction is ignored and the question repeats once. A gap question that fails twice leaves the field `pending`. Two utterances in a row with no fields while idle switch to guided mode, which asks field by field starting with the name.
+
+Why: The ASHA is in a home with family members talking.
+
+Trade-offs: A genuine answer that the parser doesn't understand gets ignored too.
+
+## D14. A hands-free reply window of 6 seconds
+- Date: 2026-11-29
+- Status: Active
+- Where: `components/App.tsx` (`autoStop({ silenceMs: 1400, waitMs: 6000 })`)
+
+Decision: After the app asks something, the mic opens by itself. It stops after 1.4 s of silence once she has spoken, or after 6 s if she says nothing.
+
+Why: Her hands may be busy.
+
+Trade-offs: A slow speaker may get cut off at 1.4 s. Noise can keep the mic open.
+
+## D15. TTS model depends on the language
+- Date: 2026-11-29
+- Status: Active
+- Where: `app/api/speak/route.ts`
+
+Decision: `eleven_flash_v2_5` is used for English, Hindi and Tamil, and `eleven_v3` for the other languages. The voice is slightly slow (speed 0.9) and stable. With no voice configured, the first premade female voice on the account is used and cached in memory.
+
+Why: Flash is faster but only covers those three languages.
+
+Trade-offs: The other languages are slower to respond. The voice can change if the ElevenLabs account's voice list changes.
+
+## D16. Keys stay on the server; deployed on Vercel and Docker
+- Date: 2026-11-29
+- Status: Active
+- Where: `app/api/*`, `lib/server/config.ts`, `Dockerfile`, `next.config.ts` (`output: "standalone"`)
+
+Decision: The browser only calls this app's own `/api` routes. The app is live at <https://bol-didi.vercel.app>. Docker uses the standalone output.
+
+Why: API keys never reach the browser.
+
+Trade-offs: There is no rate limiting or authentication on the `/api` routes. Anyone with the URL can spend your Anthropic and ElevenLabs credits. **This needs fixing before wider sharing.** There is no middleware or proxy file. `extract/route.ts` only passes on Anthropic's own 429 errors. *Update 2026-12-05: a per-address rate limit was added; see D18.*
+
+---
+
+## Open questions (not yet decided)
+
+- Where should the alert thresholds come from for a real deployment?
+- ~~How should rate limiting or authentication on `/api/*` work before the app is shared publicly?~~ A per-address limit was added (D18); authentication is still open for a real deployment.
+- Which model is the default for understanding: Opus 5.5 or Haiku 5.5 (D17)? Needs a measured hosted run.
+- Should visits sync to a server? Offline queueing is listed as "next" in the README.
+- Newborn and immunisation visits, Bhojpuri and Urdu are listed as next in the README.
+
+---
+
+## D17. Model choice for understanding: Opus 5.5 by default, Haiku 5.5 is the candidate
+- Date: 2026-12-05
+- Status: Under review (decide after a measured hosted run)
+- Where: `lib/server/config.ts` (`ANTHROPIC_MODEL`), `app/api/extract/route.ts`
+
+Decision: Keep `claude-opus-5-5` as the default for now, with `effort: "low"` (already set). Its fixed system prompt (~830 tokens, above the 512-token minimum) is now marked for prompt caching. Switch to `claude-haiku-5-5` if the measured turn latency or cost is too high.
+
+Why: Haiku 5.5 costs about 40× less per token ($0.10/$0.50 vs $4/$20 per million) and should answer faster in a spoken exchange. The rule parser cross-checks every number anyway (D4), so a smaller model's mistakes on numbers turn amber instead of being saved silently.
+
+Trade-offs: Haiku may read messy Tamil or Malayalam free speech less well than Opus. That is exactly where the rule parser is weakest too (D10). Caching saves cost and time only on turns that arrive within the cache lifetime (5 minutes).
+
+Watch out: Measure before switching: the "How this is running" panel shows per-step ms, and the server logs `[bol-didi] extract usage` per call. Test non-Hindi languages with the candidate model.
+
+## D18. Per-address rate limit on the paid routes
+- Date: 2026-12-05
+- Status: Active
+- Where: `lib/server/ratelimit.ts`, used by `app/api/{transcribe,extract,speak}`
+
+Decision: 60 requests per minute per address per route (`RATE_LIMIT_PER_MINUTE` overrides it), in memory. Over the limit: 429 with `Retry-After`.
+
+Why: The public URL plus keys meant anyone could spend the Anthropic and ElevenLabs credits (D16). A shared token would have broken the public link for judges.
+
+Trade-offs: On Vercel each running instance counts separately, so it's a brake, not a hard global cap. Behind one shared IP (a venue's Wi-Fi), several judges share one allowance, but 60 a minute is several visits' worth. A 429 is not an error to her: the client falls back to browser speech, the rule parser and the browser voice.
+
+## D19. A self-correction in the same breath: the later value wins, shown amber
+- Date: 2026-12-05
+- Status: Active
+- Where: `lib/extract/rules.ts` (`correctionEnd`, `readNumbers`)
+
+Decision: After a correction marker ("nahi nahi", "no no", "matlab", "sorry", "wait", "actually", "galat", "I mean", and any language's doubled "no", which the lexicon reads as "nahi"), the rest of the utterance is read again on its own. A number field found there replaces the earlier one, with confidence capped at 0.6 so it shows amber. A bare value after the marker ("matlab aathva", "nahi nahi, 140 90") is read as the field spoken just before the marker.
+
+Why: Before this, "BP 150 by 95, nahi nahi, 140 by 90" saved 150/95 at 0.9 confidence in no-key mode: a wrong BP shown as certain.
+
+Trade-offs: A single "nahi" is deliberately not a marker, because "sujan nahi" is a denial, not a correction. A filler "matlab" changes nothing unless a different value follows it. Only number fields (BP, month, weight, next visit) are corrected this way; names and symptoms are not.
+
+## D20. Audio cues for mic open, mic closed and saved
+- Date: 2026-12-05
+- Status: Active
+- Where: `lib/voice/cues.ts`, `components/App.tsx`
+
+Decision: Short quiet WebAudio tones: rising when the mic opens, falling when it closes, a three-note chime on save. In the reply window the tone plays before the mic opens, so it isn't recorded.
+
+Why: Hands-free use means she may not be looking at the screen.
+
+Trade-offs: On a hold-to-talk press the tone overlaps the very start of the recording (quiet, about 0.2 s). The first tap of a session may play the tone slightly late while the browser starts its audio.
