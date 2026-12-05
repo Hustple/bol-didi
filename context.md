@@ -12,7 +12,7 @@ Related files: [decision.md](decision.md) (why things are the way they are) · [
 
 _What is being worked on right now. One to three lines._
 
-- 2026-12-06: playbook gap work committed (`57801af`) and pushed to `origin/feat/your-feature-name` (not merged to `main`, so the live Vercel site is unchanged). Not yet checked by hand in Chrome.
+- 2026-12-06: playbook gap work merged to `main` via PR #1 (https://github.com/Hustple/bol-didi/pull/1, merge commit `8fa04a6`). Whether Vercel redeployed the live site is not confirmed. Not yet checked by hand in Chrome.
 
 ## Next
 
@@ -22,7 +22,7 @@ _The next concrete steps, in order._
 2. **One hosted run with keys** (`.env`): note the Σ ms per turn and the `[bol-didi] extract usage` log lines. Fill the **[measure]** gaps in `pitch/qa.md`, then decide D17 (Opus or Haiku).
 3. **Fill in `pitch/wispr.md`** (your own Flow usage and 1–2 observations; only you can write this).
 4. Record a backup screen video of the demo (`pitch/demo-script.md` checklist).
-5. Open a pull request from `feat/your-feature-name` and merge it to `main` (or point Vercel at the branch) so the live link gets the fixes.
+5. **Check Vercel:** in the dashboard, is there a new production deploy from `main`? GitHub shows no Vercel deployments or checks on this fork, so the project may be linked elsewhere. If not, redeploy, or connect the project to `Hustple/bol-didi` with `main` as the production branch.
 6. Optional (P2): romanized Tamil/Kannada words in `lib/extract/lexicon/ta.ts` and `kn.ts`.
 
 ## Blocked / dead ends
@@ -45,7 +45,7 @@ _Update this when something here changes._
 | Run | `npm install && npm run dev` → <http://localhost:3000> in Chrome. Or `docker compose up` |
 | Check | `npm test` · `npx tsc --noEmit` · `npm run lint` · `npm run build` |
 | Keys | Optional. `.env` from `.env.example`: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`. There is no `.env` locally as of 2026-12-05 |
-| Git | `origin` = github.com/Hustple/bol-didi, `upstream` = lakshay007/bol-didi. Work is on `feat/your-feature-name` (pushed); `main` is at `eebd1ef` |
+| Git | `origin` = github.com/Hustple/bol-didi, `upstream` = lakshay007/bol-didi. `main` at `8fa04a6` (PR #1 merged). For a fork, `gh pr create` targets upstream by default: always pass `--repo Hustple/bol-didi --base main` |
 | Health | 2026-12-05 (after this session's changes): 188/188 tests, typecheck, lint and build pass. UI changes (tones, timings panel) not yet checked in a browser |
 | Pitch | `pitch/demo-script.md`, `pitch/qa.md`, `pitch/business.md`, `pitch/wispr.md` (template). Deck: <https://claude.ai/artifact/FnFYAGjzdknov7YNwiG2nD> (private to you until shared) |
 
