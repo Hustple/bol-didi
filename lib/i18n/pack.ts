@@ -201,6 +201,55 @@ export interface Ui {
   themeLight: string;
   themeDark: string;
   themeAuto: string;
+  /** Shown while the phone has no network. */
+  offline: string;
+  /** "Didi learns your words": the weekly count, the note when one is learned, the list. */
+  learnedWeek(n: number): string;
+  learnedJust(from: string, to: string): string;
+  learnedTitle: string;
+  learnedNone: string;
+  forget: string;
+  /** The register page for the ANM: print, or share on WhatsApp. */
+  exportOpen: string;
+  exportTitle: string;
+  shareAnm: string;
+  printSheet: string;
+  unsent(n: number): string;
+  allSent: string;
+  colVillage: string;
+  colHusband: string;
+  colReferred: string;
+  sheetAsha: string;
+  sheetPlace: string;
+  sheetSign: string;
+  /** The woman's check-in between visits (pilot: an automatic call; demo: a web page). */
+  checkinTag(symptoms: string): string;
+  checkinLink: string;
+  checkinDemo: string;
+  checkinHello(name: string): string;
+  /** One yes/no question per danger sign, from the MCP card's list. */
+  checkinQ: Record<"bleeding" | "headache" | "blurred_vision" | "swelling" | "fever" | "abdominal_pain", string>;
+  checkinKeys: string;
+  checkinYes: string;
+  checkinNo: string;
+  checkinStart: string;
+  checkinThanksFlag: string;
+  checkinThanksOk: string;
+  checkinEmergency: string;
+  checkinUnknown: string;
+  /** The weekly "How are you, Didi?". Answers are never stored. */
+  wbAsk: string;
+  wbGood: string;
+  wbTired: string;
+  wbHard: string;
+  wbGoodReply: string;
+  wbTiredReply: string;
+  wbHardReply: string;
+  wbHelpline: string;
+  wbHelplineNote: string;
+  wbNever: string;
+  wbPrivate: string;
+  wbSetting: string;
   /** Shown when a visit cut off by a call or a closed tab is brought back. */
   resumed: string;
 
@@ -280,6 +329,9 @@ export interface Pack {
   overdue(names: string[]): string;
   /** Women referred at their last visit: check she actually went. */
   checkReferred(names: string[]): string;
+  /** A woman's phone check-in reported a danger sign: see her first today, or call her now. Symptoms already joined. */
+  checkinSee(name: string, symptoms: string): string;
+  checkinCall(name: string, symptoms: string): string;
   /** Said at save time when her BP moved since the last visit. Date already in this language. */
   bpUp(sys: number, dia: number, date: string): string;
   bpDown(sys: number, dia: number, date: string): string;

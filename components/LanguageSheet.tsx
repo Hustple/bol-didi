@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { CheckIcon, CloseIcon, MoonIcon, SunIcon, TextSizeIcon, ThemeAutoIcon } from "./icons";
 import { THEMES, type Theme } from "@/lib/theme";
+import type { LearnedWord } from "@/lib/learn/words";
 import { LANG_INFO, LANGS, PACKS, type Lang } from "@/lib/i18n";
 
 export type SheetMode = "app" | "voice";
@@ -17,6 +18,10 @@ interface Props {
   textSize: number;
   theme: Theme;
   onTheme: (theme: Theme) => void;
+  learned: LearnedWord[];
+  onForget: (from: string) => void;
+  wellbeingOn: boolean;
+  onWellbeing: (on: boolean) => void;
   onPick: (mode: SheetMode, lang: Lang) => void;
   onTextSize: (size: number) => void;
   onClose: () => void;
@@ -38,7 +43,7 @@ function languageName(l: Lang, uiLang: Lang): string {
 }
 
 /** The language picker: every language written in its own script, as big as a button can be. */
-export function LanguageSheet({ mode, uiLang, voiceLang, textSize, theme, onTheme, onPick, onTextSize, onClose }: Props) {
+export function LanguageSheet({ mode, uiLang, voiceLang, textSize, theme, onTheme, learned, onForget, wellbeingOn, onWellbeing, onPick, onTextSize, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const t = PACKS[uiLang].ui;
 
@@ -133,6 +138,35 @@ export function LanguageSheet({ mode, uiLang, voiceLang, textSize, theme, onThem
                   </button>
                 ))}
               </div>
+
+              <section className="learned" aria-labelledby="learned-title">
+                <p id="learned-title" className="text-size-title theme-title">
+                  {t.learnedTitle}
+                </p>
+                {learned.length === 0 ? (
+                  <p className="learned-none">{t.learnedNone}</p>
+                ) : (
+                  <ul className="learned-list">
+                    {[...learned].reverse().map((w) => (
+                      <li key={w.from}>
+                        <span className="learned-pair">
+                          <span className="learned-from">{w.from}</span>
+                          <span aria-hidden="true">→</span>
+                          <span className="learned-to">{w.to}</span>
+                        </span>
+                        <button type="button" className="learned-forget" onClick={() => onForget(w.from)}>
+                          {t.forget}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <label className="wb-toggle">
+                <input type="checkbox" checked={wellbeingOn} onChange={(e) => onWellbeing(e.target.checked)} />
+                <span>{t.wbSetting}</span>
+              </label>
             </div>
           )}
         </div>

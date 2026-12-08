@@ -5,6 +5,11 @@ import { AlertIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, Pla
 import { LanguageSheet, TEXT_SIZES, type SheetMode } from "./LanguageSheet";
 import { applyTheme, isTheme, type Theme } from "@/lib/theme";
 import { Registers } from "./Registers";
+import { RegisterSheet } from "./RegisterSheet";
+import { Wellbeing } from "./Wellbeing";
+import { CHECKIN_STORE, flaggedCheckins, loadCheckins, type Checkin } from "@/lib/data/checkins";
+import { unsentCount } from "@/lib/data/export";
+import { applyLearned, learnedThisWeek, learnFromTurn, loadLearned, markUsed, mergeLearned, saveLearned, type LearnedWord, type Missed } from "@/lib/learn/words";
 import { VisitCard } from "./VisitCard";
 import { addVisit, closeReferral, loadDb, resetDb, saveDb, type Db } from "@/lib/data/store";
 import { todayIso } from "@/lib/extract/dates";
@@ -63,7 +68,13 @@ interface Settings {
   text?: number;
   /** Light, dark, or follow the phone. */
   theme?: Theme;
+  /** When she last sent the register page to the ANM (ms). */
+  sentAt?: number;
+  /** The weekly "How are you?": switched off, and when it was last asked (ISO date). */
+  wellbeing?: { off?: boolean; lastAsked?: string };
 }
+
+const WELLBEING_DAYS = 7;
 
 function loadSettings(): Settings {
   try {
@@ -240,6 +251,16 @@ export default function App() {
   const [quiet, setQuiet] = useState(false);
   const [textSize, setTextSize] = useState<number>(1);
   const [theme, setTheme] = useState<Theme>("auto");
+  const [online, setOnline] = useState(true);
+  const [learned, setLearned] = useState<LearnedWord[]>([]);
+  const learnedRef = useRef<LearnedWord[]>([]);
+  const missedRef = useRef<Missed | null>(null);
+  const [justLearned, setJustLearned] = useState<LearnedWord | null>(null);
+  const [checkins, setCheckins] = useState<Checkin[]>([]);
+  const checkinsRef = useRef<Checkin[]>([]);
+  const [sentAt, setSentAt] = useState<number | undefined>(undefined);
+  const [sheetPage, setSheetPage] = useState(false);
+  const [wellbeing, setWellbeing] = useState<Settings["wellbeing"]>({});
   const [resumed, setResumed] = useState(false);
   /** "Try without a mic" and the typing box: open on a wide screen, folded away on a phone. */
   const [tryOpen, setTryOpen] = useState(false);
@@ -297,6 +318,15 @@ export default function App() {
       const size = TEXT_SIZES.find((x) => x === settings.text) ?? 1;
       setTextSize(size);
       applyTextSize(size);
+      setSentAt(typeof settings.sentAt === "number" ? settings.sentAt : undefined);
+      setWellbeing(settings.wellbeing ?? {});
+      const words = loadLearned();
+      learnedRef.current = words;
+      setLearned(words);
+      const cis = loadCheckins();
+      checkinsRef.current = cis;
+      setCheckins(cis);
+      setOnline(navigator.onLine);
       const th = isTheme(settings.theme) ? settings.theme : "auto";
       setTheme(th);
       applyTheme(th);
@@ -316,7 +346,8 @@ export default function App() {
       const b: Boot = { today, caps, browserStt: browserSttSupported(), voices };
       bootRef.current = b;
       dbRef.current = loaded;
-      speaker.current = createSpeaker(() => !!bootRef.current?.caps.tts);
+      // Hosted voice only with a network; offline the phone's own voice speaks.
+      speaker.current = createSpeaker(() => !!bootRef.current?.caps.tts && navigator.onLine);
       setBoot(b);
       setDb(loaded);
     })();
@@ -340,6 +371,46 @@ export default function App() {
     return () => mq.removeEventListener("change", follow);
   }, [theme]);
 
+  // Network comes and goes in the field; the app says so and works on.
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  // A woman's check-in (the demo page, in another tab) lands here as it is saved.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== CHECKIN_STORE) return;
+      const cis = loadCheckins();
+      checkinsRef.current = cis;
+      setCheckins(cis);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // Keep the app on the phone so it opens and works with no network (production builds only).
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(async (reg) => {
+        await navigator.serviceWorker.ready;
+        // The files this first visit already loaded, so the next visit works offline too.
+        const urls = [location.pathname, ...performance.getEntriesByType("resource").map((r) => r.name)].filter((u) => !u.includes("/api/"));
+        (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ type: "cache", urls });
+      })
+      .catch(() => {
+        // No offline copy this time; the app still works online.
+      });
+  }, []);
+
   // The page leaves room for the dock at whatever height it is drawn.
   useEffect(() => {
     const dock = dockRef.current;
@@ -360,7 +431,7 @@ export default function App() {
   const sttMode = useCallback((): SttMode => {
     const b = bootRef.current;
     if (!b) return "none";
-    if (b.caps.stt && !hostedDownRef.current && hostedSttSupported()) return "hosted";
+    if (b.caps.stt && navigator.onLine && !hostedDownRef.current && hostedSttSupported()) return "hosted";
     return b.browserStt ? "browser" : "none";
   }, []);
 
@@ -374,7 +445,7 @@ export default function App() {
       hostedDownRef.current = true;
       setHostedSttDown(true);
     }
-    if (code === "unsupported" || code === "language") {
+    if (code === "unsupported" || code === "language" || (code === "network" && !navigator.onLine)) {
       // No mic here: open the typing box and put her in it.
       setTryOpen(true);
       requestAnimationFrame(() => typeRef.current?.focus({ preventScroll: true }));
@@ -398,6 +469,7 @@ export default function App() {
         setHeard(text);
         setInterim("");
         setResumed(false);
+        setJustLearned(null);
         setUi("thinking");
 
         const midVisit =
@@ -405,13 +477,21 @@ export default function App() {
         const stt = sttMs.current;
         sttMs.current = undefined;
         const understandFrom = performance.now();
-        const understood = await understand(text, {
+        // Her own words, learned from her corrections, are put in first.
+        const own = applyLearned(text, learnedRef.current);
+        if (own.used.length) {
+          const next = markUsed(learnedRef.current, own.used);
+          learnedRef.current = next;
+          saveLearned(next);
+        }
+        const understood = await understand(own.text, {
           today: b.today,
           patients: current.patients,
           hint: state.phase === "asking" ? (state.pending ?? undefined) : undefined,
           nameKnown: midVisit && !!state.draft?.values.name,
           phase: state.phase,
-          useLlm: b.caps.llm,
+          // Offline the model can't be reached: the rule reader answers alone, at once.
+          useLlm: b.caps.llm && navigator.onLine,
           lang,
         });
         if (mine !== run.current) return;
@@ -423,7 +503,18 @@ export default function App() {
           visits: current.visits,
           now: Date.now(),
           newId,
+          checkins: checkinsRef.current,
         });
+        // What this turn taught: a corrected name, or a phrase explained by her next answer.
+        const taught = learnFromTurn(state, out.state, text, missedRef.current, current.patients, Date.now());
+        missedRef.current = taught.missed;
+        if (taught.learned.length) {
+          const next = mergeLearned(learnedRef.current, taught.learned);
+          learnedRef.current = next;
+          setLearned(next);
+          saveLearned(next);
+          setJustLearned(taught.learned[0]);
+        }
         flowRef.current = out.state;
         setFlow(out.state);
         if (out.saved) {
@@ -648,6 +739,27 @@ export default function App() {
     setUi("idle");
   }, [interrupt]);
 
+  const forgetWord = useCallback((from: string) => {
+    const next = learnedRef.current.filter((w) => w.from !== from);
+    learnedRef.current = next;
+    setLearned(next);
+    saveLearned(next);
+  }, []);
+
+  const markSent = useCallback(() => {
+    const at = Date.now();
+    setSentAt(at);
+    saveSetting({ sentAt: at });
+  }, []);
+
+  const updateWellbeing = useCallback((change: NonNullable<Settings["wellbeing"]>) => {
+    setWellbeing((prev) => {
+      const next = { ...prev, ...change };
+      saveSetting({ wellbeing: next });
+      return next;
+    });
+  }, []);
+
   const pickTheme = useCallback((next: Theme) => {
     setTheme(next);
     applyTheme(next);
@@ -687,6 +799,12 @@ export default function App() {
   }, [saved]);
 
   const alerts = saved && lastSaved ? lastSaved.alerts : [];
+  const learnedWeek = boot ? learnedThisWeek(learned, Date.now()) : 0;
+  const flags = db && boot ? flaggedCheckins(checkins, db.visits, boot.today) : [];
+  const unsent = db ? unsentCount(db, sentAt) : 0;
+  // The weekly "How are you?": after a calm visit (no alert to deal with), once a week, unless she said not to.
+  const daysSinceAsked = wellbeing?.lastAsked && boot ? Math.round((Date.parse(boot.today) - Date.parse(wellbeing.lastAsked)) / 86400_000) : Infinity;
+  const showWellbeing = !!boot && saved && !!lastSaved && lastSaved.alerts.length === 0 && !wellbeing?.off && daysSinceAsked >= WELLBEING_DAYS;
   // Alerts get their own banner once the visit is saved, so they are not repeated in the conversation.
   const shownLines = alerts.length ? lines.filter((l) => !l.tone || l.tone === "plain") : lines;
   const hostedStt = !!boot?.caps.stt && !hostedSttDown;
@@ -794,6 +912,22 @@ export default function App() {
                 )}
               </div>
             )}
+            {!online && (
+              <p className="offline" role="status">
+                <i aria-hidden="true" />
+                {t.offline}
+              </p>
+            )}
+            {justLearned && (
+              <p className="learned-just" role="status">
+                {t.learnedJust(justLearned.from, justLearned.to)}
+              </p>
+            )}
+            {learnedWeek > 0 && !justLearned && lines.length === 0 && (
+              <button type="button" className="learned-week" onClick={() => openSheet("app")}>
+                {t.learnedWeek(learnedWeek)}
+              </button>
+            )}
             {resumed && (
               <p className="notice notice-resumed" role="status">
                 {t.resumed}
@@ -815,6 +949,14 @@ export default function App() {
                 </p>
               ))}
             </section>
+          )}
+
+          {showWellbeing && boot && (
+            <Wellbeing
+              lang={uiLang}
+              onDone={() => updateWellbeing({ lastAsked: boot.today })}
+              onNever={() => updateWellbeing({ off: true, lastAsked: boot.today })}
+            />
           )}
 
           {answers.length > 0 && (
@@ -938,7 +1080,20 @@ export default function App() {
             onSpeak={speakField}
           />
 
-          {db && boot ? <Registers db={db} today={boot.today} newest={lastSaved?.id ?? null} lang={uiLang} /> : <div className="books books-loading" />}
+          {db && boot ? (
+            <Registers
+              db={db}
+              today={boot.today}
+              newest={lastSaved?.id ?? null}
+              lang={uiLang}
+              voiceLang={voiceLang}
+              flags={flags}
+              unsent={unsent}
+              onExport={() => setSheetPage(true)}
+            />
+          ) : (
+            <div className="books books-loading" />
+          )}
 
           {boot && (
             <details className="running" id="running">
@@ -967,7 +1122,15 @@ export default function App() {
         </div>
       </main>
 
+      {db && boot && (
+        <RegisterSheet open={sheetPage} db={db} today={boot.today} lang={uiLang} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} />
+      )}
+
       <LanguageSheet
+        learned={learned}
+        onForget={forgetWord}
+        wellbeingOn={!wellbeing?.off}
+        onWellbeing={(on) => updateWellbeing({ off: !on })}
         mode={sheet}
         uiLang={uiLang}
         voiceLang={voiceLang}

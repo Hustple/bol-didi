@@ -37,6 +37,11 @@ Effort is rough, for one developer who knows this codebase: S ≤ ½ day, M 1–
 | F20 | "Tell the family" and counselling audio | Scale | Local | M (+ content) | Blocked: official content source |
 | F21 | WhatsApp channel | Scale | Backend | XL | To do |
 | F22 | Newborn and immunisation visits | Scale (finale-build candidate) | Local | XL | To do |
+| F23 | Works in airplane mode | Finale | Local | M | Done (finale) |
+| F24 | "Didi learns your words" | Finale | Local | M | Done (finale) |
+| F25 | The woman's check-in between visits | Pilot (demo built) | Local demo; IVR backend for pilot | L | Demo done; IVR to do |
+| F26 | Register page for the ANM (print / WhatsApp) | Finale | Local | S | Done (finale) |
+| F27 | "How are you, Didi?" weekly check | Pilot (built) | Local | S | Done |
 | — | Real-visit audio for training | Not planned | — | — | Only with dual consent and legal review |
 
 The morning briefing (D22) is already built. **Built 2026-12-09 (D24):** F0.1, F0.2, F0.4 (quiet only), F1–F5, plus the `went` and `quiet` lexicon concepts. Notes on what changed from the spec are in D24.

@@ -12,6 +12,7 @@ Related files: [decision.md](decision.md) (why things are the way they are) · [
 
 _What is being worked on right now. One to three lines._
 
+- 2026-12-09: **F23–F27 built (D26)**: airplane mode, "Didi learns your words", the woman's phone check-in (demo), register page for the ANM, weekly "How are you?". 243 tests, tsc, lint, build pass; offline verified on a production build. Not committed.
 - 2026-12-09: **UI redesigned around her (D25, `design.md`)**: phone tiers, light/dark/auto theme switch, text size, field icons, visit kept through interruptions. 232 tests, tsc, lint, build pass. Not committed.
 - 2026-12-09: **morning briefing added (D22)**, not yet committed; usage map published (https://claude.ai/artifact/HCXNo2SoGfeoTc9iG6ZTuv, source `pitch/usage-map.html`). 199 tests, tsc, lint and build pass.
 - 2026-12-09: preparing for the **finale on 13 Dec 2026** (built and demoed in person). All code work is merged to `main` (PR #1). Still open: real-ASHA proof, browser check, keyed run, Vercel redeploy. Whether the team was shortlisted hasn't been confirmed in these notes.
@@ -20,7 +21,8 @@ _What is being worked on right now. One to three lines._
 
 _The next concrete steps, in order._
 
-0. **UI redesign (D25) and finale features F1–F5 (D24) are built, not committed.** Check the phone UI on a real budget Android in daylight; the presenter should open "Try without a mic" once before the demo (it is folded on phones now). Rehearse the optional demo beat in `pitch/demo-script.md`; get the new strings reviewed.
+0. **Rehearse the new demo beats (D26):** airplane mode needs `npm run build && npm start` and one online visit first; "sunitha devi" → "nahi, Sunita Devi" shows learning; check-in link on the due list → briefing. Get the check-in questions reviewed by a native speaker per language.
+0b. **UI redesign (D25) and finale features F1–F5 (D24) are built, not committed.** Check the phone UI on a real budget Android in daylight; the presenter should open "Try without a mic" once before the demo (it is folded on phones now). Rehearse the optional demo beat in `pitch/demo-script.md`; get the new strings reviewed.
 
 1. **Get one real ASHA on record (top priority, D21).** A 15-minute call: she says one visit in her own language, run it through the app, quote her reaction (with consent). This is the proof most competing entries lack.
 2. **Try it in Chrome** (`npm run dev`, no keys): type "Sunita Devi, saatva mahina, BP 150 by 95, nahi nahi, 140 by 90" → the card should show 140/90 in amber. Check the tones play and the timings show in "How this is running".
@@ -82,6 +84,10 @@ _Things that cost time or are easy to get wrong._
 ## Log
 
 _Newest first. One entry per session or milestone: date, what was done, what was learned, where it was left._
+
+### 2026-12-09: offline, learned words, check-ins, ANM page, wellbeing (D26)
+- Built F23–F27 (see features.md). New: `public/sw.js`, `lib/learn/words.ts` (+test), `lib/data/checkins.ts` and `lib/data/export.ts` (+tests), `/checkin` page, `RegisterSheet`, `Wellbeing`. Storage: `boldidi.words`, `boldidi.checkins`, `boldidi.settings.sentAt` / `.wellbeing`.
+- Verified in headless Chrome: name learned from a correction and used next time; check-in in a second tab tops the due list and opens the briefing; the ANM page lists the month's visits; wellbeing appears after a calm visit, helpline on "Hard week"; production build reloads and records a visit with the network off.
 
 ### 2026-12-09: UI designed around her (D25)
 - Audit at 360×780, 412×915, 800×1280, 780×360: demo chips and typing dominated the phone after a visit; the engine pill was jargon; the dock took 40% of landscape height; `--faint` was 2.6:1; BP "150/95" wrapped to two lines; the quiet switch used haldi; no safe-area insets (no `viewport-fit`); a phone call lost the visit.

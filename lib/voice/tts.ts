@@ -28,6 +28,8 @@ function voiceFor(lang: Lang): SpeechSynthesisVoice | null {
   // An Indian voice first, then a network voice on Chrome (clearer), then anything.
   const indian = voices.filter((v) => v.lang.toLowerCase().replace("_", "-") === want);
   const pool = indian.length ? indian : voices;
+  // Offline, a network voice would stay silent: take one that lives on the phone.
+  if (typeof navigator !== "undefined" && !navigator.onLine) return pool.find((v) => v.localService) ?? pool[0];
   return pool.find((v) => /google/i.test(v.name)) ?? pool[0];
 }
 

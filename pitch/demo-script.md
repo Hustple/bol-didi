@@ -54,6 +54,13 @@ Numbers and sources: [business.md](business.md).
 
 ---
 
+## Optional beats (D26), 10 s each
+
+- **Airplane mode.** Run the production build (`npm run build && npm start`), open it once online, then switch the phone to airplane mode and record a visit: "No network. It still listens, still checks the BP, still files it."
+- **Didi learns your words.** Type "Sunitha Devi, saatva mahina, BP 150 by 95", then "nahi, Sunita Devi": the green "Learned" note. Next visit, "Sunitha" is understood straight away.
+- **The woman's check-in.** Due list → "Phone check-in (demo)" opens her call in a new tab; press 2, 1, 2, 2, 2, 2 (headache). Back in the app, "aaj ka kaam batao" starts with her.
+- **The ANM page.** Registers → "Register page for the ANM" → Send to ANM.
+
 ## If something breaks
 
 | Problem | Do this |

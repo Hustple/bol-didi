@@ -351,3 +351,21 @@ Trade-offs:
 - A kept visit older than 3 hours is dropped silently.
 
 Watch out: The new strings need native-speaker review. Check daylight readability on a real budget phone before the finale.
+
+## D26. Offline, learned words, check-ins, ANM page, wellbeing (F23–F27)
+- Date: 2026-12-09
+- Status: Active
+- Where: `public/sw.js`, `lib/learn/words.ts`, `lib/data/checkins.ts`, `lib/data/export.ts`, `components/CheckinCall.tsx`, `components/RegisterSheet.tsx`, `components/Wellbeing.tsx`, `app/checkin/page.tsx`, `components/App.tsx`, `components/Registers.tsx`, `components/LanguageSheet.tsx`, `lib/voice/stt.ts`, `lib/voice/tts.ts`, all 10 packs. Spec: `features.md` F23–F27.
+
+Decision: Build all five, modelled on patterns that won comparable hackathons. Offline and learned words are the finale's live proof; the check-in is a working demo of a pilot feature; the ANM page shows fit with the paper system; the wellbeing check shows care for the worker.
+
+Why: Judges reward offline use, visible adaptation and closing the loop. The ANM page answers "will the system accept it?". Wellbeing reflects how hard the job is.
+
+Trade-offs:
+- Offline speech recognition depends on the browser: newer Chrome can do it on the phone; otherwise typing and tap answers carry the visit. The service worker runs only in production builds (`npm run build && npm start`), not in `npm run dev`.
+- Learning can learn a wrong meaning; it is limited to two narrow moments, shown as it happens, and every word can be forgotten.
+- The check-in demo runs in a browser tab on the same device; the pilot needs an IVR provider and the woman's consent to be called.
+- The ANM page's columns follow the paper register as we understand it, not a verified state format.
+- Wellbeing answers are deliberately not kept, so there is no data on it.
+
+Watch out: The 108 and Tele-MANAS 14416 numbers are national; confirm for the pilot state. Every new string in the 8 non-Hindi/English languages needs native-speaker review, the check-in questions first (they are clinical).

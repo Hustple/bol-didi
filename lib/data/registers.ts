@@ -4,6 +4,7 @@ import { tokenize } from "../extract/numbers";
 import { each, personName, type Pack } from "../i18n";
 import { LIMITS, needsReferral } from "../rules/alerts";
 import type { Line, Patient, Visit } from "../types";
+import { flaggedCheckins, type Checkin } from "./checkins";
 
 // One spoken visit, three registers. Each view below is derived from the same
 // saved visits, which is the point: she records once.
@@ -101,15 +102,23 @@ export function isBriefing(text: string): boolean {
  * Her morning briefing, spoken: whose home is due today, who is overdue, and
  * who was referred at her last visit, so she checks the woman actually went.
  */
-export function briefing(ctx: { today: string; patients: Patient[]; visits: Visit[] }): Line {
+export function briefing(ctx: { today: string; patients: Patient[]; visits: Visit[]; checkins?: Checkin[] }): Line {
   const rows = dueList(ctx.patients, ctx.visits, ctx.today);
+  // A woman whose phone check-in reported a danger sign comes before everything else.
+  const flags = flaggedCheckins(ctx.checkins ?? [], ctx.visits, ctx.today)
+    .map((f) => ({ ...f, patient: ctx.patients.find((p) => p.id === f.checkin.patientId) }))
+    .filter((f): f is typeof f & { patient: Patient } => !!f.patient);
   const due = rows.filter((r) => r.inDays === 0);
   const overdue = rows.filter((r) => r.inDays !== undefined && r.inDays < 0);
   const referred = rows.filter((r) => r.lastVisit && needsReferral(r.lastVisit.alerts) && !r.lastVisit.referralClosed);
   return {
     text: each((p, l) => {
       const names = (list: DueRow[]) => list.map((r) => personName(l, r.patient));
-      const parts = [due.length ? p.dueSome(p.dayWord.today, names(due)) : p.dueNone(p.dayWord.today)];
+      const parts = flags.map((f) => {
+        const said = f.checkin.said.map((c) => p.symptom[c]).join(", ");
+        return f.level === "call" ? p.checkinCall(personName(l, f.patient), said) : p.checkinSee(personName(l, f.patient), said);
+      });
+      parts.push(due.length ? p.dueSome(p.dayWord.today, names(due)) : p.dueNone(p.dayWord.today));
       if (overdue.length) parts.push(p.overdue(names(overdue)));
       if (referred.length) parts.push(p.checkReferred(names(referred)));
       return parts.join(" ");

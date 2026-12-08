@@ -42,7 +42,8 @@ The server keeps no data. The `/api` routes forward requests to the providers so
 3. The language choice is restored from localStorage (`LANG_KEY`): `uiLang` for the screen and `voiceLang` for speaking and listening.
 4. Settings are restored from `boldidi.settings` (quiet mode, text size). `loadDb(today)` loads the register from localStorage `boldidi.v3` (migrating `boldidi.v2`), or seeds 6 fictional women plus past visits.
 5. A visit cut off by an interruption is restored from `boldidi.draft` if it is from today and under 3 hours old (state, last reply, what she said), with the `resumed` note. The draft is rewritten after every turn while a visit is in progress and removed once it is saved or dropped.
-6. `createSpeaker()` decides whether replies use hosted or browser voice.
+6. Learned words (`boldidi.words`), the women's check-ins (`boldidi.checkins`) and the settings' `sentAt` / `wellbeing` are loaded. A `storage` listener picks up check-ins saved by `/checkin` in another tab. In production a service worker (`public/sw.js`) keeps the app for offline use.
+7. `createSpeaker()` decides whether replies use hosted or browser voice.
 
 ## 3. One turn, step by step
 
@@ -54,13 +55,16 @@ The `handle(text, mine)` loop in `App.tsx`. `mine` is a run number: if she taps 
 |   | browser mode | Web Speech API, locale e.g. `hi-IN` | |
 |   | hosted mode | records audio → `POST /api/transcribe` (FormData `audio`, `lang`) → ElevenLabs `/v1/speech-to-text` with `scribe_v3` and `numbers_format=digits`. Max 8 MB, 20 s timeout. Upload time reported through `onTranscribed(ms)` | |
 |   | audio cue | rising tone as the mic opens, falling tone once speech is captured (`lib/voice/cues.ts`). In the reply window the tone plays *before* the mic opens | |
+|   | learned words | `applyLearned(text, learned)` (`lib/learn/words.ts`) puts her own learned meanings in first ("sunitha" → "sunita"); "You said" still shows what she said | text → text |
 | 2 | **Understand** | `lib/extract/understand.ts` `understand(text, ctx)` | text → `Heard {text, intent, extraction, source}` |
+|   | offline | no network: `useLlm` is false (rules only), hosted speech and voice are skipped | |
 |   | a. rule parser always runs | `extractRules()` (`rules.ts`) + `detectIntent()` (`intent.ts`). Number fields go through `readNumbers()`; after a self-correction ("nahi nahi", "matlab", "sorry", "I mean"; `correctionEnd()`) the rest is read again and its value wins at confidence 0.6 (amber) | |
 |   | b. non-Hindi words mapped first | `lib/extract/lexicon/<lang>.ts` → Hindi canon words | |
 |   | c. name matched by sound | `matchPatient()` → `script.ts` sound key | |
 |   | d. Claude, if `llm` key is set and the reply isn't a short yes/skip/cancel | `POST /api/extract` `{text, today, phase, pending, lang, patients}`. 9 s timeout. Effort `low`; the system prompt is cached; token usage logged as `[bol-didi] extract usage` | |
 |   | e. both results merged | `reconcile(rules, llm)`: Claude wins; a numeric disagreement gets confidence 0.5, a rules-only field 0.6 | |
 | 3 | **Decide** | `lib/flow/machine.ts` `step(state, heard, ctx)` | → `Outcome {state, say[], listen, saved?, newPatient?}` |
+|   | learn | `learnFromTurn(before, after, text, missed)`: a name fixed from nobody to a known woman, or a short phrase that failed a question her next answer filled → `boldidi.words` | |
 | 4 | **Save** (if `out.saved`) | `lib/data/store.ts` `addVisit()` → `saveDb()`, then the `saved` chime | adds the Visit to `visits`, updates the patient's `month` and `nextDue`, adds a new patient if the name was unknown |
 | 5 | **Speak** | `lib/voice/tts.ts` `speakAll(lines[lang], lang)` | `spellout.ts` turns digits into words first |
 |   | hosted mode | `POST /api/speak` `{text ≤600 chars, lang}` → ElevenLabs TTS → MP3 | |

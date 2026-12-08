@@ -1,4 +1,5 @@
 import { evaluateAlerts, isPlausible } from "../rules/alerts";
+import type { Checkin } from "../data/checkins";
 import { pickChoice } from "../extract/rules";
 import { answer, closeReferralFor, runCommand } from "./commands";
 import { alertLines, echo, question, readback, rejection, SAY, savedLine, trendLine, whichLine } from "./speech";
@@ -53,6 +54,8 @@ export interface FlowContext {
   visits: Visit[];
   now: number;
   newId: () => string;
+  /** The women's phone check-ins, for the morning briefing. */
+  checkins?: Checkin[];
 }
 
 export interface Outcome {

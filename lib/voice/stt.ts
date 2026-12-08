@@ -139,6 +139,10 @@ function listenBrowser(opts: ListenOptions): ListenSession {
     rec.interimResults = true;
     rec.continuous = !oneAtATime;
     rec.maxAlternatives = 1;
+    // Offline, ask for recognition on the phone itself where the browser can
+    // do it (newer Chrome); elsewhere the engine reports "network" and the
+    // typing box and tap answers take over.
+    if (!navigator.onLine && "processLocally" in rec) (rec as Recognition & { processLocally: boolean }).processLocally = true;
     rec.onresult = (e) => {
       interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
