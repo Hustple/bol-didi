@@ -1,5 +1,6 @@
 import { daysBetween } from "../extract/dates";
 import type { SymptomCode, Visit } from "../types";
+import { vault } from "../secure/vault";
 
 /*
   The woman's check-in between visits. In the pilot an automatic phone call
@@ -57,20 +58,42 @@ export function flaggedCheckins(checkins: Checkin[], visits: Visit[], today: str
 }
 
 const STORE = "boldidi.checkins";
-export const CHECKIN_STORE = STORE;
+/*
+  New answers arrive in an inbox: the check-in (in the pilot, the call
+  server; in the demo, another tab) can't open her locked records, so it
+  drops answers here and the app moves them into her records when it is open.
+*/
+const INBOX = "boldidi.checkins.inbox";
+export const CHECKIN_STORE = INBOX;
 
-export function loadCheckins(): Checkin[] {
+const valid = (v: unknown): Checkin[] =>
+  Array.isArray(v) ? (v as Checkin[]).filter((c) => typeof c?.patientId === "string" && Array.isArray(c?.said)) : [];
+
+function read(get: () => string | null): Checkin[] {
   try {
-    const v = JSON.parse(window.localStorage.getItem(STORE) ?? "[]") as unknown;
-    return Array.isArray(v) ? (v as Checkin[]).filter((c) => typeof c?.patientId === "string" && Array.isArray(c?.said)) : [];
+    return valid(JSON.parse(get() ?? "[]"));
   } catch {
     return [];
   }
 }
 
+/** Her check-ins, with any new answers from the inbox moved in. */
+export function loadCheckins(): Checkin[] {
+  if (typeof window === "undefined") return [];
+  const kept = read(() => vault.getItem(STORE));
+  const inbox = read(() => window.localStorage.getItem(INBOX));
+  if (!inbox.length || vault.state === "locked") return kept;
+  const all = [...kept, ...inbox].slice(-500);
+  vault.setItem(STORE, JSON.stringify(all));
+  window.localStorage.removeItem(INBOX);
+  return all;
+}
+
+/** The check-in's side: drop one answer in the inbox. */
 export function saveCheckin(c: Checkin): void {
   try {
-    window.localStorage.setItem(STORE, JSON.stringify([...loadCheckins(), c].slice(-500)));
+    const inbox = read(() => window.localStorage.getItem(INBOX));
+    window.localStorage.setItem(INBOX, JSON.stringify([...inbox, c].slice(-100)));
   } catch {
     // Storage blocked: the answer is lost, and the page says nothing was sent.
   }

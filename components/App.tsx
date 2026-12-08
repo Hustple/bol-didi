@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, PlayIcon, SendIcon, SpeakerIcon, SpeakerOffIcon, StopIcon } from "./icons";
+import { AlertIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, PlayIcon, SendIcon, SpeakerIcon, PersonIcon, SpeakerOffIcon, StopIcon } from "./icons";
 import { LanguageSheet, TEXT_SIZES, type SheetMode } from "./LanguageSheet";
 import { applyTheme, isTheme, type Theme } from "@/lib/theme";
+import { vault } from "@/lib/secure/vault";
 import { Registers } from "./Registers";
 import { RegisterSheet } from "./RegisterSheet";
+import { MeSheet } from "./MeSheet";
+import type { Profile } from "@/lib/profile";
 import { Wellbeing } from "./Wellbeing";
 import { CHECKIN_STORE, flaggedCheckins, loadCheckins, type Checkin } from "@/lib/data/checkins";
 import { unsentCount } from "@/lib/data/export";
@@ -118,8 +121,8 @@ interface Kept {
 
 function keepDraft(kept: Kept | null): void {
   try {
-    if (kept) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(kept));
-    else window.localStorage.removeItem(DRAFT_KEY);
+    if (kept) vault.setItem(DRAFT_KEY, JSON.stringify(kept));
+    else vault.removeItem(DRAFT_KEY);
   } catch {
     // Storage blocked or full: the visit is only on screen.
   }
@@ -127,7 +130,7 @@ function keepDraft(kept: Kept | null): void {
 
 function keptDraft(today: string): Kept | null {
   try {
-    const k = JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? "null") as Kept | null;
+    const k = JSON.parse(vault.getItem(DRAFT_KEY) ?? "null") as Kept | null;
     if (!k || k.day !== today || Date.now() - k.at > DRAFT_HOURS * 3600_000 || !k.flow?.draft) return null;
     return k;
   } catch {
@@ -232,7 +235,15 @@ function statusText(ui: Ui, flow: FlowState, t: Pack["ui"]): string {
 let idCounter = 0;
 const newId = () => `v${Date.now().toString(36)}${(idCounter++).toString(36)}`;
 
-export default function App() {
+interface AppProps {
+  profile: Profile;
+  onProfile: (p: Profile) => void;
+  onLock: () => void;
+  onRestored: () => void;
+}
+
+export default function App({ profile, onProfile, onLock, onRestored }: AppProps) {
+  const [meOpen, setMeOpen] = useState(false);
   const [boot, setBoot] = useState<Boot | null>(null);
   const [db, setDb] = useState<Db | null>(null);
   const [flow, setFlow] = useState<FlowState>(initialState);
@@ -651,6 +662,48 @@ export default function App() {
     }
   }, []);
 
+  // On a computer: hold Space anywhere to talk, "/" to type, Esc to stop.
+  // Never while she is typing in a box or a sheet is open over the page.
+  useEffect(() => {
+    const busyTarget = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (document.querySelector("dialog[open]")) return true;
+      return !!el?.closest("input, textarea, select, button, a, summary, [contenteditable], [role=tab]");
+    };
+    let held = false;
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape" && session.current && !document.querySelector("dialog[open]")) {
+        session.current.stop();
+        return;
+      }
+      if (busyTarget(e)) return;
+      if (e.key === " ") {
+        e.preventDefault();
+        if (!e.repeat && !held) {
+          held = true;
+          pressMic();
+        }
+      } else if (e.key === "/") {
+        e.preventDefault();
+        setTryOpen(true);
+        requestAnimationFrame(() => typeRef.current?.focus());
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === " " && held) {
+        held = false;
+        releaseMic();
+      }
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [pressMic, releaseMic]);
+
   const submitText = useCallback(
     (text: string) => {
       if (!text.trim() || !bootRef.current) return;
@@ -869,6 +922,9 @@ export default function App() {
             <span lang={uiLang}>{LANG_INFO[uiLang].native}</span>
             <ChevronIcon />
           </button>
+          <button type="button" className="me-pill" onClick={() => setMeOpen(true)} aria-label={profile.name ? `${t.me}: ${profile.name}` : t.me}>
+            <span aria-hidden="true">{profile.name.trim().charAt(0).toUpperCase() || <PersonIcon />}</span>
+          </button>
         </div>
       </header>
 
@@ -1016,6 +1072,9 @@ export default function App() {
                 <span className="side-main">{t.replay}</span>
               </button>
             </div>
+            <p className="kbd-hint" aria-hidden="true">
+              {t.kbdTalk} · {t.kbdType}
+            </p>
           </section>
 
           <details className="try" open={tryOpen} onToggle={(e) => setTryOpen(e.currentTarget.open)}>
@@ -1123,8 +1182,10 @@ export default function App() {
       </main>
 
       {db && boot && (
-        <RegisterSheet open={sheetPage} db={db} today={boot.today} lang={uiLang} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} />
+        <RegisterSheet open={sheetPage} db={db} today={boot.today} lang={uiLang} ashaName={profile.name} place={profile.place} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} />
       )}
+
+      <MeSheet open={meOpen} lang={uiLang} profile={profile} onProfile={onProfile} onLock={onLock} onRestored={onRestored} onClose={() => setMeOpen(false)} />
 
       <LanguageSheet
         learned={learned}

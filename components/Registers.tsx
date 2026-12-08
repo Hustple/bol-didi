@@ -7,7 +7,7 @@ import { monthYear, PACKS, personName, shortDate, type Lang, type Pack } from "@
 import { LIMITS, needsReferral } from "@/lib/rules/alerts";
 import type { Visit } from "@/lib/types";
 import type { Flag } from "@/lib/data/checkins";
-import { SendIcon } from "./icons";
+import { SearchIcon, SendIcon } from "./icons";
 
 type Tab = "anc" | "due" | "month";
 
@@ -25,13 +25,20 @@ interface Props {
   onExport: () => void;
 }
 
+/** Name search: either spelling (Devanagari or English), any part, any case. */
+function matches(who: { name: string; nameEn?: string }, find: string): boolean {
+  const q = find.trim().toLowerCase();
+  if (!q) return true;
+  return who.name.toLowerCase().includes(q) || (who.nameEn ?? "").toLowerCase().includes(q);
+}
+
 function isHighBp(v: Visit): boolean {
   return !!v.bp && (v.bp.sys >= LIMITS.highBp.sys || v.bp.dia >= LIMITS.highBp.dia);
 }
 
-function AncRegister({ db, newest, lang }: Pick<Props, "db" | "newest" | "lang">) {
+function AncRegister({ db, newest, lang, find }: Pick<Props, "db" | "newest" | "lang"> & { find: string }) {
   const p = PACKS[lang];
-  const visits = [...db.visits].sort((a, b) => b.createdAt - a.createdAt);
+  const visits = db.visits.filter((v) => matches(v, find)).sort((a, b) => b.createdAt - a.createdAt);
   const later = <span className="later">{p.ui.pending}</span>;
   return (
     <div className="table-scroll" tabIndex={0} aria-label={p.ui.tabAnc}>
@@ -85,7 +92,7 @@ function when(p: Pack, lang: Lang, inDays: number | undefined, due: string | und
   return { text: shortDate(due, lang), tone: "none" };
 }
 
-function DueList({ db, today, lang, voiceLang, flags }: Pick<Props, "db" | "today" | "lang" | "voiceLang" | "flags">) {
+function DueList({ db, today, lang, voiceLang, flags, find }: Pick<Props, "db" | "today" | "lang" | "voiceLang" | "flags"> & { find: string }) {
   const p = PACKS[lang];
   const flagOf = new Map(flags.map((f) => [f.checkin.patientId, f]));
   // A woman whose check-in reported a danger sign goes to the top, call-now first.
@@ -94,6 +101,7 @@ function DueList({ db, today, lang, voiceLang, flags }: Pick<Props, "db" | "toda
     return f ? (f.level === "call" ? 0 : 1) : 2;
   };
   const rows = dueList(db.patients, db.visits, today)
+    .filter((r) => matches(r.patient, find))
     .map((r, i) => ({ ...r, i }))
     .sort((a, b) => rank(a.patient.id) - rank(b.patient.id) || a.i - b.i);
   return (
@@ -114,7 +122,7 @@ function DueList({ db, today, lang, voiceLang, flags }: Pick<Props, "db" | "toda
                   {p.ui.checkinTag(flag.checkin.said.map((s) => p.symptom[s]).join(", "))}
                 </span>
               )}
-              <a className="due-checkin" href={`/checkin?p=${patient.id}&lang=${voiceLang}`} target="_blank" rel="noopener">
+              <a className="due-checkin" href={`/checkin?p=${patient.id}&lang=${voiceLang}&n=${encodeURIComponent(personName(voiceLang, patient))}`} target="_blank" rel="noopener">
                 {p.ui.checkinLink}
               </a>
             </span>
@@ -159,6 +167,7 @@ function Monthly({ db, today, lang }: Pick<Props, "db" | "today" | "lang">) {
 /** The same saved visits, laid out the three ways she has to report them. */
 export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, onExport }: Props) {
   const [tab, setTab] = useState<Tab>("anc");
+  const [find, setFind] = useState("");
   const t = PACKS[lang].ui;
   const tabs: { id: Tab; label: string }[] = [
     { id: "anc", label: t.tabAnc },
@@ -192,9 +201,15 @@ export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, o
           </button>
         ))}
       </div>
+      {tab !== "month" && db.patients.length > 4 && (
+        <label className="find">
+          <SearchIcon />
+          <input type="search" value={find} placeholder={t.searchName} aria-label={t.searchName} onChange={(e) => setFind(e.target.value)} />
+        </label>
+      )}
       <div className="tab-panel" role="tabpanel" id="register-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === "anc" && <AncRegister db={db} newest={newest} lang={lang} />}
-        {tab === "due" && <DueList db={db} today={today} lang={lang} voiceLang={voiceLang} flags={flags} />}
+        {tab === "anc" && <AncRegister db={db} newest={newest} lang={lang} find={find} />}
+        {tab === "due" && <DueList db={db} today={today} lang={lang} voiceLang={voiceLang} flags={flags} find={find} />}
         {tab === "month" && <Monthly db={db} today={today} lang={lang} />}
       </div>
     </section>

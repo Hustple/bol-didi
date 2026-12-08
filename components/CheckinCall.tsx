@@ -8,6 +8,7 @@ import { todayIso } from "@/lib/extract/dates";
 import { isLang, PACKS, personName, type Lang } from "@/lib/i18n";
 import type { Patient } from "@/lib/types";
 import { createSpeaker, type Speaker } from "@/lib/voice/tts";
+import { vault } from "@/lib/secure/vault";
 
 type Stage = "start" | "ask" | "done";
 
@@ -34,7 +35,12 @@ export function CheckinCall() {
       const q = new URLSearchParams(location.search);
       const l = q.get("lang");
       if (isLang(l)) setLang(l);
-      setPatient(loadDb(todayIso()).patients.find((p) => p.id === q.get("p")) ?? null);
+      // The link carries her name (in the pilot, the call server knows it); the
+      // register itself may be locked with the ASHA's PIN.
+      const id = q.get("p");
+      const name = q.get("n");
+      const known = vault.state === "plain" ? loadDb(todayIso()).patients.find((p) => p.id === id) : undefined;
+      setPatient(known ?? (id && name ? { id, name, nameEn: name, village: "" } : null));
     });
     return () => speaker.current?.cancel();
   }, []);

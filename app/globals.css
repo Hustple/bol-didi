@@ -2312,3 +2312,371 @@ html:not(:lang(en)) .field-value {
 }
 /* On a phone, "How are you?" sits after the reply and alerts, never above them. */
 .wb { order: 2; }
+
+/* ===================================================================== */
+/*  The door: first run and the lock screen. Calm, one thing per screen,  */
+/*  big targets, her language from the first tap. Indigo like the bar,    */
+/*  so the app and its door feel like one place.                          */
+/* ===================================================================== */
+.door {
+  --focus: var(--haldi);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: calc(32px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
+  background: var(--indigo);
+  color: #fff;
+}
+[data-theme="dark"] .door { background: #141a4a; }
+.door-blank { gap: 0; }
+.door-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.door-brand {
+  font-size: 1.375rem;
+  font-weight: 760;
+  font-stretch: 115%;
+}
+.door-hello {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #dfe2ff;
+  text-align: center;
+}
+.door-step {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+.door-title {
+  font-size: 1.625rem;
+  font-weight: 720;
+  line-height: 1.3;
+  text-align: center;
+}
+.door-sub {
+  color: #c4c8eb;
+  text-align: center;
+  font-size: 1.0625rem;
+}
+.door-langs {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.door-langs .lang-tile {
+  min-height: 64px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18);
+}
+.door-langs .lang-tile:hover,
+.door-langs .lang-tile[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 2px var(--haldi);
+}
+.door-langs .lang-native { color: #fff; }
+.door-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.door-field input {
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 0;
+  background: #fff;
+  color: var(--indigo);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.door-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.door-next,
+.door-danger {
+  min-height: 52px;
+  padding: 12px 28px;
+  border-radius: 999px;
+  background: var(--haldi);
+  color: #1a1c29;
+  font-weight: 720;
+  font-size: 1.0625rem;
+}
+.door-danger { background: #ffb4ab; }
+.door-link {
+  min-height: 48px;
+  padding: 10px 14px;
+  color: #dfe2ff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.door-warn {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* The PIN pad: four dots and phone-dialler keys, 64px each. */
+.pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.pin-title {
+  font-size: 1.375rem;
+  font-weight: 700;
+  text-align: center;
+}
+.pin-note {
+  max-width: 360px;
+  color: #c4c8eb;
+  text-align: center;
+  line-height: 1.5;
+}
+.pin-dots {
+  display: flex;
+  gap: 18px;
+  margin: 6px 0 2px;
+}
+.pin-dots i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px currentColor;
+  transition: background 0.12s;
+}
+.pin-dots i[data-on] { background: currentColor; }
+.pin-dots[data-error] { color: #ffb4ab; animation: shake 0.3s; }
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+.pin-error {
+  min-height: 1.5em;
+  color: #ffb4ab;
+  font-weight: 600;
+  text-align: center;
+}
+.pin-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  gap: 14px 22px;
+}
+.pin-key {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.1s;
+}
+.pin-key:hover { background: rgba(255, 255, 255, 0.18); }
+.pin-key:active { background: rgba(255, 255, 255, 0.28); }
+.pin-key:disabled { opacity: 0.4; }
+.pin-del { background: none; font-size: 1.5rem; }
+@media (max-height: 640px) {
+  .pin-keys { grid-template-columns: repeat(3, 60px); gap: 10px 20px; }
+  .pin-key { width: 60px; height: 60px; font-size: 1.5rem; }
+  .door { gap: 10px; padding-top: calc(16px + env(safe-area-inset-top)); }
+}
+
+/* The PIN pad inside "My details" sits on a light sheet. */
+.me-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+.me-pin .pin-note,
+.me-pin .door-link { color: var(--muted); }
+.me-pin .pin-dots { color: var(--indigo-ink); }
+.me-pin .pin-dots[data-error],
+.me-pin .pin-error { color: var(--danger); }
+.me-pin .pin-key { background: var(--tint); color: var(--ink); }
+.me-pin .pin-key:hover { background: var(--tint-2); }
+.me-pin .pin-del { background: none; }
+
+/* ------------------------------------------------------- "My details" */
+.me-pill {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--haldi);
+  color: #1a1c29;
+  font-weight: 760;
+  font-size: 1.25rem;
+  transition: box-shadow 0.15s;
+}
+.me-pill:hover { box-shadow: 0 0 0 3px #fff; }
+.me-pill:focus-visible { outline: 3px solid var(--haldi); outline-offset: 2px; }
+.me-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule);
+}
+.me-group:first-of-type { border-top: 0; padding-top: 0; }
+.me .door-field { color: var(--ink); }
+.me .door-field input {
+  background: var(--tint);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+}
+.me .door-field input:focus { box-shadow: inset 0 0 0 2px var(--indigo-ink); outline: none; }
+.me-state {
+  font-weight: 650;
+  color: var(--muted);
+}
+.me-state[data-on] { color: var(--ok); }
+.me-small {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.me-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.me-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+}
+.me-btn:hover { box-shadow: inset 0 0 0 2px var(--indigo-ink); }
+.me-btn-main { background: var(--indigo); color: #fff; box-shadow: none; }
+[data-theme="dark"] .me-btn-main { background: var(--indigo-ink); color: #141a4a; }
+.me-btn-quiet { background: none; box-shadow: none; color: var(--danger); text-decoration: underline; text-underline-offset: 3px; }
+.me-install { width: 100%; margin-top: 6px; background: var(--haldi); color: #1a1c29; box-shadow: none; }
+.me-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-weight: 650;
+}
+
+/* ------------------------------------------- Register search, by name */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 2px;
+  padding: 0 14px;
+  min-height: 48px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+}
+.find:focus-within { box-shadow: inset 0 0 0 2px var(--indigo-ink); }
+.find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  outline: none;
+}
+
+/* ===================================================================== */
+/*  At a desk. Some ASHAs fill the month's report at the PHC computer,    */
+/*  and the ANM reads the register on a laptop. Mouse and keyboard get    */
+/*  their own help; nothing here changes the phone.                       */
+/* ===================================================================== */
+.kbd-hint { display: none; }
+@media (hover: hover) and (pointer: fine) and (min-width: 960px) {
+  .kbd-hint {
+    display: block;
+    margin-top: 10px;
+    color: var(--s-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+}
+
+/* A tablet held upright: one column, a little wider than a phone. */
+@media (min-width: 640px) and (max-width: 959px) {
+  .stage { max-width: 720px; }
+  .bar-in { max-width: 720px; }
+}
+
+/* Long registers: the column names stay in view as she scrolls. */
+@media (min-width: 960px) {
+  .table-scroll {
+    max-height: min(70vh, 640px);
+    overflow: auto;
+  }
+  .register thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+/* A wide monitor: the visit card and the registers side by side, the
+   card staying put while she reads down the register. */
+@media (min-width: 1600px) {
+  .stage { grid-template-columns: minmax(420px, 30%) minmax(0, 1fr); }
+  .col-record {
+    display: grid;
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+    align-items: start;
+    align-content: start;
+    gap: 28px 32px;
+  }
+  .col-record > * { max-width: none; }
+  .col-record > .card { position: sticky; top: 0; }
+  .col-record > .running { grid-column: 1 / -1; max-width: 1360px; }
+  .col-record > :not(.card):not(.books):not(.running) { grid-column: 1 / -1; }
+}

@@ -1,10 +1,11 @@
 import { addDays } from "../extract/dates";
 import { evaluateAlerts } from "../rules/alerts";
 import type { Patient, Visit, VisitValues } from "../types";
+import { vault } from "../secure/vault";
 
-// Demo data lives in the browser's local storage. The server keeps nothing,
-// so no patient detail ever leaves the phone unless a hosted voice provider
-// is switched on.
+// Demo data lives in the browser's local storage, encrypted with her PIN when
+// she has set one (lib/secure/vault.ts). The server keeps nothing, so no
+// patient detail ever leaves the phone unless a hosted voice provider is on.
 
 export interface Db {
   patients: Patient[];
@@ -54,7 +55,7 @@ export function loadDb(today: string): Db {
   if (typeof window === "undefined") return seed(today);
   try {
     for (const k of [STORAGE_KEY, ...OLDER_KEYS]) {
-      const raw = window.localStorage.getItem(k);
+      const raw = vault.getItem(k);
       if (!raw) continue;
       const db = JSON.parse(raw) as Db;
       if (Array.isArray(db.patients) && Array.isArray(db.visits)) {
@@ -73,7 +74,7 @@ export function loadDb(today: string): Db {
 export function saveDb(db: Db): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    vault.setItem(STORAGE_KEY, JSON.stringify(db));
   } catch {
     // Storage full or blocked: the visit stays on screen for this session.
   }
