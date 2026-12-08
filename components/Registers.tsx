@@ -6,6 +6,8 @@ import type { Db } from "@/lib/data/store";
 import { monthYear, PACKS, personName, shortDate, type Lang, type Pack } from "@/lib/i18n";
 import { LIMITS, needsReferral } from "@/lib/rules/alerts";
 import type { Visit } from "@/lib/types";
+import type { Flag } from "@/lib/data/checkins";
+import { SendIcon } from "./icons";
 
 type Tab = "anc" | "due" | "month";
 
@@ -14,13 +16,20 @@ interface Props {
   today: string;
   newest: string | null;
   lang: Lang;
+  /** The language the woman's check-in speaks (the voice language). */
+  voiceLang: Lang;
+  /** Women whose phone check-in reported a danger sign. */
+  flags: Flag[];
+  /** Visits recorded since the page was last sent to the ANM. */
+  unsent: number;
+  onExport: () => void;
 }
 
 function isHighBp(v: Visit): boolean {
   return !!v.bp && (v.bp.sys >= LIMITS.highBp.sys || v.bp.dia >= LIMITS.highBp.dia);
 }
 
-function AncRegister({ db, newest, lang }: Omit<Props, "today">) {
+function AncRegister({ db, newest, lang }: Pick<Props, "db" | "newest" | "lang">) {
   const p = PACKS[lang];
   const visits = [...db.visits].sort((a, b) => b.createdAt - a.createdAt);
   const later = <span className="later">{p.ui.pending}</span>;
@@ -45,7 +54,12 @@ function AncRegister({ db, newest, lang }: Omit<Props, "today">) {
               <td className="nowrap">{shortDate(v.date, lang)}</td>
               <th scope="row">
                 <span className="reg-name">{personName(lang, v)}</span>
-                {needsReferral(v.alerts) && <span className="tag tag-refer">{p.ui.refer}</span>}
+                {needsReferral(v.alerts) &&
+                  (v.referralClosed ? (
+                    <span className="tag tag-done">{p.ui.referDone}</span>
+                  ) : (
+                    <span className="tag tag-refer">{p.ui.refer}</span>
+                  ))}
               </th>
               <td>{v.month !== undefined ? p.ordinal(v.month) : later}</td>
               <td className="num" data-high={isHighBp(v) || undefined}>
@@ -71,12 +85,22 @@ function when(p: Pack, lang: Lang, inDays: number | undefined, due: string | und
   return { text: shortDate(due, lang), tone: "none" };
 }
 
-function DueList({ db, today, lang }: Omit<Props, "newest">) {
+function DueList({ db, today, lang, voiceLang, flags }: Pick<Props, "db" | "today" | "lang" | "voiceLang" | "flags">) {
   const p = PACKS[lang];
+  const flagOf = new Map(flags.map((f) => [f.checkin.patientId, f]));
+  // A woman whose check-in reported a danger sign goes to the top, call-now first.
+  const rank = (id: string) => {
+    const f = flagOf.get(id);
+    return f ? (f.level === "call" ? 0 : 1) : 2;
+  };
+  const rows = dueList(db.patients, db.visits, today)
+    .map((r, i) => ({ ...r, i }))
+    .sort((a, b) => rank(a.patient.id) - rank(b.patient.id) || a.i - b.i);
   return (
     <ul className="due">
-      {dueList(db.patients, db.visits, today).map(({ patient, due, inDays }) => {
+      {rows.map(({ patient, due, inDays }) => {
         const w = when(p, lang, inDays, due);
+        const flag = flagOf.get(patient.id);
         const village = lang === "hi" || lang === "mr" ? patient.village : (patient.villageEn ?? patient.village);
         return (
           <li key={patient.id}>
@@ -85,6 +109,14 @@ function DueList({ db, today, lang }: Omit<Props, "newest">) {
               <span className="due-meta">
                 {[village, patient.month ? p.monthOf(patient.month) : ""].filter(Boolean).join(", ")}
               </span>
+              {flag && (
+                <span className="tag tag-checkin" data-level={flag.level}>
+                  {p.ui.checkinTag(flag.checkin.said.map((s) => p.symptom[s]).join(", "))}
+                </span>
+              )}
+              <a className="due-checkin" href={`/checkin?p=${patient.id}&lang=${voiceLang}`} target="_blank" rel="noopener">
+                {p.ui.checkinLink}
+              </a>
             </span>
             <span className="due-when" data-tone={w.tone}>
               {w.text}
@@ -96,7 +128,7 @@ function DueList({ db, today, lang }: Omit<Props, "newest">) {
   );
 }
 
-function Monthly({ db, today, lang }: Omit<Props, "newest">) {
+function Monthly({ db, today, lang }: Pick<Props, "db" | "today" | "lang">) {
   const p = PACKS[lang];
   const r = monthlyReport(db.visits, today);
   const lines: { label: string; n: number; flag?: boolean }[] = [
@@ -104,6 +136,7 @@ function Monthly({ db, today, lang }: Omit<Props, "newest">) {
     { label: p.ui.reportWomen, n: r.women },
     { label: p.ui.reportHighBp, n: r.highBp, flag: true },
     { label: p.ui.reportReferred, n: r.referrals, flag: true },
+    { label: p.ui.reportClosed, n: r.referralsClosed },
     { label: p.ui.reportSymptoms, n: r.withDangerSigns },
     { label: p.ui.reportNoIron, n: r.ifaNotTaken },
     { label: p.ui.reportIncomplete, n: r.incomplete },
@@ -124,7 +157,7 @@ function Monthly({ db, today, lang }: Omit<Props, "newest">) {
 }
 
 /** The same saved visits, laid out the three ways she has to report them. */
-export function Registers({ db, today, newest, lang }: Props) {
+export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, onExport }: Props) {
   const [tab, setTab] = useState<Tab>("anc");
   const t = PACKS[lang].ui;
   const tabs: { id: Tab; label: string }[] = [
@@ -134,9 +167,16 @@ export function Registers({ db, today, newest, lang }: Props) {
   ];
   return (
     <section className="books" aria-labelledby="books-title">
-      <h2 id="books-title" className="section-title">
-        {t.registersTitle}
-      </h2>
+      <div className="books-head">
+        <h2 id="books-title" className="section-title">
+          {t.registersTitle}
+        </h2>
+        <button type="button" className="export-btn" onClick={onExport}>
+          <SendIcon size={18} />
+          <span>{t.exportOpen}</span>
+          {unsent > 0 && <span className="export-count" aria-label={t.unsent(unsent)}>{unsent}</span>}
+        </button>
+      </div>
       <div className="tabs" role="tablist" aria-label={t.registersTitle}>
         {tabs.map((x) => (
           <button
@@ -154,7 +194,7 @@ export function Registers({ db, today, newest, lang }: Props) {
       </div>
       <div className="tab-panel" role="tabpanel" id="register-panel" aria-labelledby={`tab-${tab}`}>
         {tab === "anc" && <AncRegister db={db} newest={newest} lang={lang} />}
-        {tab === "due" && <DueList db={db} today={today} lang={lang} />}
+        {tab === "due" && <DueList db={db} today={today} lang={lang} voiceLang={voiceLang} flags={flags} />}
         {tab === "month" && <Monthly db={db} today={today} lang={lang} />}
       </div>
     </section>
