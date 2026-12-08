@@ -119,7 +119,7 @@ export async function POST(request: Request) {
       output_config: { effort: "low", format: betaZodOutputFormat(Reading) },
     });
 
-    // Real token counts per turn, for the cost-per-visit estimate in pitch/qa.md.
+    // Real token counts per turn, for the cost-per-visit estimate.
     const u = message.usage;
     console.info("[bol-didi] extract usage", {
       model: message.model,
