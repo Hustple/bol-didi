@@ -11,6 +11,9 @@ interface Props {
   db: Db;
   today: string;
   lang: Lang;
+  /** Her name and sub-centre from "My details", for the page's header lines. */
+  ashaName?: string;
+  place?: string;
   unsent: number;
   /** She sent or printed the page: the unsent count starts again from here. */
   onSent: () => void;
@@ -23,7 +26,7 @@ interface Props {
   "Send to ANM" opens the phone's share sheet (WhatsApp is usually first);
   where there is none, WhatsApp directly. "Print" makes a clean A4 page or a PDF.
 */
-export function RegisterSheet({ open, db, today, lang, unsent, onSent, onClose }: Props) {
+export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, onSent, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [shared, setShared] = useState(false);
   const p = PACKS[lang];
@@ -92,11 +95,11 @@ export function RegisterSheet({ open, db, today, lang, unsent, onSent, onClose }
             <dl className="paper-meta">
               <div>
                 <dt>{t.sheetAsha}</dt>
-                <dd />
+                <dd>{ashaName}</dd>
               </div>
               <div>
                 <dt>{t.sheetPlace}</dt>
-                <dd />
+                <dd>{place}</dd>
               </div>
             </dl>
             <div className="paper-scroll" tabIndex={0}>

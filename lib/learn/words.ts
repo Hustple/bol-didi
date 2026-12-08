@@ -2,6 +2,7 @@ import { key, normalize } from "../extract/normalize";
 import { soundKey } from "../extract/script";
 import type { FlowState } from "../flow/machine";
 import type { FieldKey, Patient } from "../types";
+import { vault } from "../secure/vault";
 
 /*
   "Didi learns your words." When she corrects the app, the word it got wrong
@@ -170,7 +171,7 @@ const STORE = "boldidi.words";
 
 export function loadLearned(): LearnedWord[] {
   try {
-    const v = JSON.parse(window.localStorage.getItem(STORE) ?? "[]") as unknown;
+    const v = JSON.parse(vault.getItem(STORE) ?? "[]") as unknown;
     return Array.isArray(v) ? (v as LearnedWord[]).filter((w) => typeof w?.from === "string" && typeof w?.to === "string") : [];
   } catch {
     return [];
@@ -179,7 +180,7 @@ export function loadLearned(): LearnedWord[] {
 
 export function saveLearned(list: LearnedWord[]): void {
   try {
-    window.localStorage.setItem(STORE, JSON.stringify(list));
+    vault.setItem(STORE, JSON.stringify(list));
   } catch {
     // Storage blocked: learned for this session only.
   }
