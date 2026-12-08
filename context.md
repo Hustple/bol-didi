@@ -4,7 +4,7 @@ A running save point. Update it often: after each meaningful step, before a long
 
 **Rule:** Keep "Now" and "Next" short and current. Move finished items into the Log. Put each entry's newest information at the top.
 
-Related files: [decision.md](decision.md) (why things are the way they are) · [flow.md](flow.md) (how data moves) · [README.md](README.md) (how to run).
+Related files: [decision.md](decision.md) (why things are the way they are) · [flow.md](flow.md) (how data moves) · [design.md](design.md) (why the screen looks the way it does) · [README.md](README.md) (how to run).
 
 ---
 
@@ -12,11 +12,15 @@ Related files: [decision.md](decision.md) (why things are the way they are) · [
 
 _What is being worked on right now. One to three lines._
 
+- 2026-12-09: **UI redesigned around her (D25, `design.md`)**: phone tiers, light/dark/auto theme switch, text size, field icons, visit kept through interruptions. 232 tests, tsc, lint, build pass. Not committed.
+- 2026-12-09: **morning briefing added (D22)**, not yet committed; usage map published (https://claude.ai/artifact/HCXNo2SoGfeoTc9iG6ZTuv, source `pitch/usage-map.html`). 199 tests, tsc, lint and build pass.
 - 2026-12-09: preparing for the **finale on 13 Dec 2026** (built and demoed in person). All code work is merged to `main` (PR #1). Still open: real-ASHA proof, browser check, keyed run, Vercel redeploy. Whether the team was shortlisted hasn't been confirmed in these notes.
 
 ## Next
 
 _The next concrete steps, in order._
+
+0. **UI redesign (D25) and finale features F1–F5 (D24) are built, not committed.** Check the phone UI on a real budget Android in daylight; the presenter should open "Try without a mic" once before the demo (it is folded on phones now). Rehearse the optional demo beat in `pitch/demo-script.md`; get the new strings reviewed.
 
 1. **Get one real ASHA on record (top priority, D21).** A 15-minute call: she says one visit in her own language, run it through the app, quote her reaction (with consent). This is the proof most competing entries lack.
 2. **Try it in Chrome** (`npm run dev`, no keys): type "Sunita Devi, saatva mahina, BP 150 by 95, nahi nahi, 140 by 90" → the card should show 140/90 in amber. Check the tones play and the timings show in "How this is running".
@@ -26,7 +30,8 @@ _The next concrete steps, in order._
 6. **Check Vercel:** in the dashboard, is there a new production deploy from `main`? GitHub shows no Vercel deployments or checks on this fork, so the project may be linked elsewhere. If not, redeploy, or connect the project to `Hustple/bol-didi` with `main` as the production branch.
 7. **Reframe the pitch scope:** slide 2 and `pitch/business.md` around the ASHA's whole register burden (newborn and immunisation visits too). Other frontline workers and referral follow-up go in as vision only. The demo stays antenatal.
 8. **Prepare to build at the finale:** the newborn home visit is the candidate (new fields, danger rules, words in all 10 language packs, tests). Plan it, but don't build it before steps 1–5.
-9. Optional (P2): romanized Tamil/Kannada words in `lib/extract/lexicon/ta.ts` and `kn.ts`.
+9. Get the new `overdue` / `checkReferred` / briefing sample strings checked by native speakers (8 languages beyond hi/en).
+10. Optional (P2): romanized Tamil/Kannada words in `lib/extract/lexicon/ta.ts` and `kn.ts`.
 
 ## Blocked / dead ends
 
@@ -77,6 +82,20 @@ _Things that cost time or are easy to get wrong._
 ## Log
 
 _Newest first. One entry per session or milestone: date, what was done, what was learned, where it was left._
+
+### 2026-12-09: UI designed around her (D25)
+- Audit at 360×780, 412×915, 800×1280, 780×360: demo chips and typing dominated the phone after a visit; the engine pill was jargon; the dock took 40% of landscape height; `--faint` was 2.6:1; BP "150/95" wrapped to two lines; the quiet switch used haldi; no safe-area insets (no `viewport-fit`); a phone call lost the visit.
+- Fixed all of it: try/typing fold into one line on phones; engine pill wide-only; dock tiers (88/76/62 px mic) and page padded by the measured dock (`--dock-h`); `viewport-fit: cover` with safe-area padding; faint 4.8:1; BP nowrap; quiet "on" is white with a new `SpeakerOffIcon`; field icons (`FieldIcon`); text size 100/112.5/125% in the language sheet (`boldidi.settings.text`); Indic line-height 1.65; draft kept in `boldidi.draft` and restored same day within 3 h with a `resumed` note; 20 ms buzz on mic press; light/dark/auto theme switch in the language sheet (`lib/theme.ts`, `data-theme` set before paint, status bar colour follows); the wordmark hides (container query) when Tamil at 125% leaves no room.
+- New strings `textSize`, `textSizeSample`, `resumed`, `theme`, `themeLight/Dark/Auto` in all 10 packs (need review). Wrote `design.md`. Screenshots checked in headless Chrome at six sizes, light/dark, hi, ta 125%, ml.
+
+### 2026-12-09: morning briefing and the usage map
+- Built F0.1, F0.2, F0.4 and F1–F5 (D24): trend versus last visit, closing a referral by voice, quiet mode, "which Sunita?" (new `choosing` phase, sixth seeded woman Sunita Kumari), big tap buttons. Storage is now `boldidi.v3` (v2 still loads). 232 tests pass (new tests in machine.test and in languages.test for all 10 languages); tsc, lint, build pass; driven in headless Chrome: which-Sunita buttons, trend line, "was 142/92", referral closing and the 360px header all work.
+- Wrote `features.md`: all 22 features plus 5 foundations, each with behaviour, files to change, tests, effort and phase. Finale order: F0.1 → F0.2 → F1 trend → F2 close referral → F3 quiet mode → F4 which Sunita → F5 tap buttons; F6/F7 stretch. Key constraint: no backend today, so pilot features F14–F16 and Voice Seva wait on F0.5.
+- Wrote `pitch/product-plan.md`: her day hour by hour, four reasons she returns daily (money meter, nothing done twice, ANM backup, recognition), fair data plan (scripted paid "Voice Seva" clips we own; corrections via contract clause; no real-visit audio by default), what we never do, metrics, build order. Same-hackathon competitors found: ASHA-Voice (TALQ), ASHA Voice Register (TN), ASHA Awaaz, AshaNote.
+- Monetization written up: `pitch/business.md` → "How we make money, specifically" then re-priced with benchmarks (D23): ₹25 per ASHA per month paid by the state, pilot ≈ ₹5 lakh, one state ≈ ₹3 Cr/yr; needs the cheaper stack (Haiku, pre-recorded prompts, BHASHINI). Data stance: sell insight, never records. Deck slide 6 "How we make money" (`money`) and slide 5's note updated. Added six data streams D1–D6 (dashboard, outcome verification, programme monitoring reports, government-system sync, research access, consented speech data) to business.md and deck slide 7 (`data`).
+- Built the spoken morning briefing (D22): "aaj ka kaam batao" → due today, overdue, referred-last-visit-check-she-went. New `work` lexicon concept in all 9 lexicons plus CANON; `isBriefing`/`briefing` in registers.ts; check in `fromRest`; first idle chip. Tests: machine.test (Hindi) and languages.test (all 10). 199 pass.
+- "Next-step guidance on alerts" already existed in every alert string, so no code was needed.
+- Published a 10-step user journey map (what she does, sees and hears, what runs behind, who else is there). Every quoted app line was checked against a simulated run of the real flow.
 
 ### 2026-12-09: hackathon research and positioning
 - PR #1 opened and merged into `main` on the fork (`8fa04a6`); context note pushed (`e6364c8`). GitHub shows no Vercel deployments or checks on the fork, so the live site's redeploy is unconfirmed.

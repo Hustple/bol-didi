@@ -276,3 +276,78 @@ Why: Similar projects exist: *Sakhi* (Hindi voice-to-form for ASHAs, Kaggle Gemm
 Trade-offs: There's no unique-idea story to lean on, so the demo has to land perfectly. The widened claims are vision, not product: say them that way. Time spent on real-ASHA proof is time not spent on new features.
 
 Watch out: Don't build a second visit type (newborn) before the proof, browser and keyed-run steps are done; it's a candidate for the finale build instead. Recheck the competitor landscape if the finale problem statement changes the track.
+
+## D22. A spoken morning briefing, built from the saved visits, with referral follow-up
+- Date: 2026-12-09
+- Status: Active
+- Where: `lib/data/registers.ts` (`isBriefing`, `briefing`), `lib/flow/machine.ts` (`fromRest`), the `overdue`/`checkReferred` pack strings, the `work` lexicon concept
+
+Decision: "Aaj ka kaam batao" (or "work", "plan" in any of the 10 languages) speaks her day: who is due today (reusing each pack's `dueSome`/`dueNone`), who is overdue, and who was referred at her last visit, with "check she went". It's triggered in `fromRest` only when the sentence has no visit fields, so it can never start or interrupt a visit. Plain code, no AI call. It's also the first idle chip ("Ask for today's plan").
+
+Why: It turns the app from a form she fills into one that helps plan her day, and it closes the referral loop: an alert is only useful if someone checks the woman reached the PHC. It reuses existing data, so it can't add a new failure mode to the demo.
+
+Trade-offs: Only two new sentences per language (`overdue`, `checkReferred`); the non-Hindi/English phrasings still need native-speaker review. A woman stays on the referral list until a new visit is recorded for her; there's no "she went" button yet.
+
+Watch out: The "next-step guidance on alerts" idea needed no code: every alert string already says the next step (e.g. "Refer her to the PHC today"). Don't add new clinical advice (such as "call 108") without a source.
+
+## D23. Price at ₹25 per ASHA per month, anchored to what states already spend
+- Date: 2026-12-09
+- Status: Active (hypothesis to test in the pilot)
+- Where: `pitch/business.md` (Pricing section), deck slides `model` and `money`
+
+Decision: Drop the ₹1,000-a-year figure. Charge the state ₹25 per ASHA per month (₹300 a year), district dashboard included; pilot about ₹5 lakh for 6 months and 1,500 ASHAs; the ASHA never pays.
+
+Why: ₹1,000 had no anchor. The anchors found: Maharashtra already pays ASHAs ₹250 a month for data entry; ASHA data allowances are ₹100–200 a month; the Centre's ASHA incentive is ₹3,500 a month; CommCare lists $2 per extra user a month. ₹300 a year is a tenth of Maharashtra's data-entry stipend, and saving her one data-entry day a month (₹50) is worth twice the price.
+
+Trade-offs: Revenue is smaller (one large state is about ₹3 Cr a year, all ASHAs about ₹31 Cr), so the upside story moves to other frontline cadres. The price only works on the cheaper stack: today's default (Opus + premium voices, ₹170–600 per ASHA a year) loses money at ₹300.
+
+Watch out: This makes D17 (Haiku over Opus), pre-recording fixed phrases and BHASHINI requirements before scale, not nice-to-haves. Recheck the anchors against the target state's own NHM plan before quoting it.
+
+## D24. Finale features: trend, referral closing, quiet mode, "which Sunita", tap buttons
+- Date: 2026-12-09
+- Status: Active
+- Where: `lib/flow/commands.ts` (new), `lib/flow/machine.ts` (phase `choosing`, trend in `finalize`), `lib/extract/rules.ts` (`matchPatients`, `pickChoice`), `lib/flow/speech.ts`, `lib/data/store.ts` (v3), `components/App.tsx`, `components/VisitCard.tsx`, `components/Registers.tsx`, all 10 packs and 9 lexicons
+
+Decision: Build F1–F5 from `features.md` before the finale.
+- **Trend:** at save, compare with her last recorded BP. A change of 10+ systolic or 5+ diastolic is said ("up from 142 over 92 on …"); information only, alerts unchanged.
+- **Close a referral:** "Pooja PHC gayi thi" closes the referral on her *latest* visit, which the briefing and monthly report then respect.
+- **Quiet mode:** a header switch, or "chup" by voice; replies go to the screen with a vibration.
+- **"Which Sunita?":** when several women match, a new `choosing` phase asks by husband's name or tola. The answer can be the tola number, the husband's name, the full name or "pehli/doosri".
+- **Big buttons:** large answers appear after one unusable reply.
+
+The non-visit sentences moved into a command layer (`runCommand`) tried before a visit starts.
+
+Why: The other teams in this hackathon have voice entry, read-back and danger flags. These features show the product remembers her women, closes the referral loop and fits the real setting (shared names, family listening, noise).
+
+Trade-offs:
+- The seed has a sixth woman (Sunita Kumari, Tola 1), so "Sunita" alone now asks which. The demo's "Sunita Devi" lines are unaffected.
+- Storage moved to `boldidi.v3`; v2 data still loads, without the new woman.
+- Voice "chup" turns quiet mode on only; turning it off is the switch.
+- Closing uses the latest visit only: an older open referral isn't reachable by voice.
+- Big buttons appear after one failed reply, not two, so they help sooner.
+
+Watch out: The new `went`/`quiet` words and every new string in the 8 non-Hindi/English languages need native-speaker review. In quiet mode, the reply window still opens the mic after the buzz.
+
+
+## D25. UI fitted to her phone, her light and her day
+- Date: 2026-12-09
+- Status: Active
+- Where: `app/globals.css` (appended "Fitted to her phone" and "Night" sections), `app/layout.tsx` (viewport), `components/App.tsx`, `components/VisitCard.tsx`, `components/LanguageSheet.tsx`, `components/icons.tsx`, all 10 packs (`textSize`, `textSizeSample`, `resumed`, `theme*`), `lib/theme.ts`. Full rationale: [design.md](design.md).
+
+Decision:
+- Design at 360 px first; mic dock sized in three tiers (tall, short, landscape); page padded by the measured dock height; safe areas via `viewport-fit=cover`.
+- Faint text raised from 2.6:1 to 4.8:1; BP never wraps; a three-step text size; more line-height for Indian scripts.
+- Haldi only for "your turn": quiet mode "on" is now white with a crossed-out speaker.
+- Field icons on the visit card; 20 ms buzz on mic press.
+- The visit in progress is kept on the phone and restored after an interruption (same day, within 3 hours).
+- "Try without a mic" and typing fold away on phones; the engine pill shows only on wide screens.
+- Light and dark themes, her choice (Light / Dark / Auto, default Auto follows the phone), applied before first paint by an inline `<head>` script (`lib/theme.ts`).
+
+Why: The audit at 360×780 showed demo controls dominating her screen after a visit, a dock taking 40% of a landscape screen, unreadable faint text, a broken BP reading, and no protection against the phone calls that interrupt real visits.
+
+Trade-offs:
+- On a phone the demo lines are one tap further away; the presenter opens "Try without a mic" once (it stays open).
+- The theme is set by an inline script in `<head>`, so `<html>` has `suppressHydrationWarning`.
+- A kept visit older than 3 hours is dropped silently.
+
+Watch out: The new strings need native-speaker review. Check daylight readability on a real budget phone before the finale.

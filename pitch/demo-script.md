@@ -30,6 +30,16 @@ Switch to the app. Screen language: English (so judges can read it). **Speak in:
 
 > What to say while it works, briefly: "She just corrected herself mid-sentence and it took the correction. Every number is read back in her language before it is saved."
 
+**Optional extra 20 s, if time allows (it remembers):**
+
+| Say | What the room sees and hears |
+|---|---|
+| **"Pooja Yadav, aathva mahina, BP 152 by 96"**, then **"haan"** and **"pata nahi"** to the questions | On save: *"Her BP has gone up from 142 over 92 on …"*, with "was 142/92" under the BP on the card. |
+| **"Pooja PHC gayi thi"** | *"Noted. Pooja Yadav's referral is followed up."* The register tag turns green, the monthly report counts it, and tomorrow's briefing stops reminding her. |
+| **"Sunita, BP 120 by 80"** | *"Which Sunita: Ramesh's wife in Tola 2, or Suresh's wife in Tola 1?"* Answer **"Tola 1"**. |
+
+> Line: "It remembers her, it never confuses two Sunitas, and it makes sure the referred woman reached the PHC." If the room is noisy or the family-privacy point comes up, tap **Quiet**: replies go to the screen, no sound.
+
 ## Beat 4. The aha moment (10 s)
 
 Point at the amber BP and the red banner:

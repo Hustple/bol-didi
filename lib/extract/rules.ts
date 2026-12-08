@@ -279,34 +279,78 @@ function titleCase(words: string[]): string {
   return words.map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
 }
 
-/** Match a spoken name against the women already in her register. */
-export function matchPatient(text: string, patients: Patient[]): { patient: Patient; conf: number } | null {
+/**
+ * Every woman in her register the spoken name could mean, best matches first.
+ * A full name beats a first name, which beats a match by sound across scripts.
+ */
+export function matchPatients(text: string, patients: Patient[]): { patient: Patient; conf: number }[] {
   const toks = tokenize(text);
   const sq = toks.map((t) => t.sq);
   const contains = (name: string[], words: string[]) =>
     name.length > 0 && words.some((_, i) => name.every((w, j) => words[i + j] === w));
 
+  const full: Patient[] = [];
   const firstNameHits: Patient[] = [];
   for (const p of patients) {
     const hi = p.name.split(/\s+/).map(key);
     const en = p.nameEn.split(/\s+/).map(key);
-    if (contains(hi, sq) || contains(en, sq)) return { patient: p, conf: 0.95 };
-    if (sq.includes(hi[0]) || sq.includes(en[0])) firstNameHits.push(p);
+    if (contains(hi, sq) || contains(en, sq)) full.push(p);
+    else if (sq.includes(hi[0]) || sq.includes(en[0])) firstNameHits.push(p);
   }
-  if (firstNameHits.length === 1) return { patient: firstNameHits[0], conf: 0.8 };
-  if (firstNameHits.length) return null;
+  if (full.length) return full.map((patient) => ({ patient, conf: 0.95 }));
+  if (firstNameHits.length) return firstNameHits.map((patient) => ({ patient, conf: firstNameHits.length === 1 ? 0.8 : 0.5 }));
 
   // A name written in another script ("சுனிதா தேவி") is compared by sound.
   const sounds = toks.map((t) => (isOtherIndic(t.raw) ? soundKey(t.raw) : ""));
-  if (!sounds.some((k) => k.length >= 2)) return null;
+  if (!sounds.some((k) => k.length >= 2)) return [];
+  const soundFull: Patient[] = [];
   const soundHits: Patient[] = [];
   for (const p of patients) {
     // The register's own Devanagari spelling carries the vowels; Latin is the fallback.
     const name = (/[\u0900-\u0D7F]/.test(p.name) ? p.name : p.nameEn).split(/\s+/).map(soundKey);
-    if (contains(name, sounds)) return { patient: p, conf: 0.85 };
-    if (name[0].length >= 3 && sounds.includes(name[0])) soundHits.push(p);
+    if (contains(name, sounds)) soundFull.push(p);
+    else if (name[0].length >= 3 && sounds.includes(name[0])) soundHits.push(p);
   }
-  return soundHits.length === 1 ? { patient: soundHits[0], conf: 0.75 } : null;
+  if (soundFull.length) return soundFull.map((patient) => ({ patient, conf: 0.85 }));
+  return soundHits.map((patient) => ({ patient, conf: soundHits.length === 1 ? 0.75 : 0.5 }));
+}
+
+/** Match a spoken name against the women already in her register: one woman, or none. */
+export function matchPatient(text: string, patients: Patient[]): { patient: Patient; conf: number } | null {
+  const hits = matchPatients(text, patients);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+const ORDINAL_WORDS: Record<string, number> = Object.fromEntries(Object.entries({
+  pehli: 1, pehla: 1, pahli: 1, pahla: 1, first: 1, "पहली": 1, "पहला": 1,
+  doosri: 2, dusri: 2, doosra: 2, dusra: 2, second: 2, "दूसरी": 2, "दूसरा": 2,
+  teesri: 3, tisri: 3, third: 3, "तीसरी": 3,
+}).map(([w, n]) => [key(w), n]));
+
+/**
+ * Her answer to "Which Sunita?": the tola, the husband's name, the full name,
+ * or "the first / second one". Undefined when it still doesn't settle it.
+ */
+export function pickChoice(text: string, candidates: Patient[]): Patient | undefined {
+  const byName = matchPatients(text, candidates);
+  if (byName.length === 1) return byName[0].patient;
+
+  const toks = tokenize(text);
+  const sq = toks.map((t) => t.sq);
+  const byHusband = candidates.filter((p) =>
+    [p.husband, p.husbandEn].some((h) => h && h.split(/\s+/).map(key).every((w) => sq.includes(w))),
+  );
+  if (byHusband.length === 1) return byHusband[0];
+
+  const nums = toks.map((t) => t.num).filter((n): n is number => n !== undefined);
+  const tola = (p: Patient) => Number((p.villageEn ?? p.village).match(/\d+/)?.[0] ?? NaN);
+  const byTola = candidates.filter((p) => nums.includes(tola(p)));
+  if (byTola.length === 1) return byTola[0];
+
+  const ord = toks.find((t) => t.ord !== undefined)?.ord ?? sq.map((w) => ORDINAL_WORDS[w]).find((n) => n !== undefined);
+  const index = ord ?? (byTola.length === 0 && nums.length === 1 ? nums[0] : undefined);
+  if (index !== undefined && index >= 1 && index <= candidates.length) return candidates[index - 1];
+  return undefined;
 }
 
 /** A name not in the register: the words before the first clinical term. */
@@ -439,8 +483,12 @@ export function extractRules(text: string, ctx: RuleContext): Extraction {
     ex.confidence.ifa = 0.9;
   }
 
-  const known = matchPatient(text, ctx.patients);
-  if (known) {
+  const hits = matchPatients(text, ctx.patients);
+  const known = hits.length === 1 ? hits[0] : null;
+  if (hits.length > 1) {
+    // "Sunita" with two Sunitas in the register: the conversation asks which.
+    ex.nameChoices = hits.map((h) => h.patient.id);
+  } else if (known) {
     ex.name = known.patient.name;
     ex.nameEn = known.patient.nameEn;
     ex.patientId = known.patient.id;

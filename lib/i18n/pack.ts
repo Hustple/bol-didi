@@ -59,6 +59,14 @@ export interface Samples {
   complete: string;
   /** "Whose home do I have to visit tomorrow?" */
   question: string;
+  /** Asking for today's work: "aaj ka kaam batao". */
+  briefing: string;
+  /** Closing Pooja Yadav's referral: "Pooja Yadav went to the PHC." */
+  closeReferral: string;
+  /** A first name two women share, with a BP: "Sunita, BP 120 over 80." */
+  which: string;
+  /** The answer to "Which Sunita?": "Tola 1." */
+  whichAnswer: string;
   /** "Yes, that is right." */
   yes: string;
   /** A bare "No." */
@@ -133,6 +141,19 @@ export interface Ui {
   tryVisit: string;
   tryComplete: string;
   tryQuestion: string;
+  tryBriefing: string;
+  tryClose: string;
+  tryWhich: string;
+  tryWhichAnswer: string;
+  /** Header switch: replies shown on screen, not spoken. */
+  quiet: string;
+  quietHint: string;
+  /** The referral was followed up: on the due list and the register. */
+  referDone: string;
+  /** The woman's BP at her last visit, under today's on the card: "was 142/92". */
+  wasBp(bp: string): string;
+  /** Above the large answer buttons shown after two unclear replies. */
+  tapInstead: string;
   tryYes: string;
   tryFixBp: string;
   tryCancel: string;
@@ -170,6 +191,18 @@ export interface Ui {
   reportSymptoms: string;
   reportNoIron: string;
   reportIncomplete: string;
+  reportClosed: string;
+  /** The setting that makes every letter on the screen bigger. */
+  textSize: string;
+  /** Two letters of the script, drawn at each size on the buttons. */
+  textSizeSample: string;
+  /** Light or dark screen, or follow the phone's own setting. */
+  theme: string;
+  themeLight: string;
+  themeDark: string;
+  themeAuto: string;
+  /** Shown when a visit cut off by a call or a closed tab is brought back. */
+  resumed: string;
 
   // How this is running
   runningTitle: string;
@@ -238,6 +271,28 @@ export interface Pack {
   dueNone(day: string): string;
   dueSome(day: string, names: string[]): string;
   visitsToday(n: number): string;
+  /**
+   * The morning briefing ("aaj ka kaam batao") is dueSome/dueNone for today,
+   * then these two, each said only when the list is not empty. Names are
+   * already in this language's script.
+   */
+  /** Women whose visit date has passed. */
+  overdue(names: string[]): string;
+  /** Women referred at their last visit: check she actually went. */
+  checkReferred(names: string[]): string;
+  /** Said at save time when her BP moved since the last visit. Date already in this language. */
+  bpUp(sys: number, dia: number, date: string): string;
+  bpDown(sys: number, dia: number, date: string): string;
+  /** "Which Sunita: Ramesh's wife in Tola 2, or Suresh's wife in Tola 1?" */
+  whichOne(name: string, options: string[]): string;
+  wifeOf(husband: string, place: string): string;
+  inPlace(place: string): string;
+  /** "Pooja PHC gayi thi" was understood: her referral is closed. */
+  referralDone(name: string): string;
+  noReferral(name: string): string;
+  whoseReferral: string;
+  /** Said once when quiet mode is switched on by voice. */
+  quietOn: string;
 
   /** Optional fixed date formats. Without them, dates come from Intl for the language's locale. */
   date?: {

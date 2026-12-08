@@ -45,7 +45,12 @@ function AncRegister({ db, newest, lang }: Omit<Props, "today">) {
               <td className="nowrap">{shortDate(v.date, lang)}</td>
               <th scope="row">
                 <span className="reg-name">{personName(lang, v)}</span>
-                {needsReferral(v.alerts) && <span className="tag tag-refer">{p.ui.refer}</span>}
+                {needsReferral(v.alerts) &&
+                  (v.referralClosed ? (
+                    <span className="tag tag-done">{p.ui.referDone}</span>
+                  ) : (
+                    <span className="tag tag-refer">{p.ui.refer}</span>
+                  ))}
               </th>
               <td>{v.month !== undefined ? p.ordinal(v.month) : later}</td>
               <td className="num" data-high={isHighBp(v) || undefined}>
@@ -104,6 +109,7 @@ function Monthly({ db, today, lang }: Omit<Props, "newest">) {
     { label: p.ui.reportWomen, n: r.women },
     { label: p.ui.reportHighBp, n: r.highBp, flag: true },
     { label: p.ui.reportReferred, n: r.referrals, flag: true },
+    { label: p.ui.reportClosed, n: r.referralsClosed },
     { label: p.ui.reportSymptoms, n: r.withDangerSigns },
     { label: p.ui.reportNoIron, n: r.ifaNotTaken },
     { label: p.ui.reportIncomplete, n: r.incomplete },

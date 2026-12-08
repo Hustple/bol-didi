@@ -19,7 +19,7 @@ Last checked against the code: 2026-12-05 (commit `eebd1ef` plus this session's 
  │                                                       │              ▼
  │                                                       │        POST /api/speak
  │                                                       └─► saved Visit ─► addVisit() ─► saveDb()
- │                                                                       │   localStorage "boldidi.v2"
+ │                                                                       │   localStorage "boldidi.v3"
  │                                                                       ▼
  │                                         dueList() · monthlyReport() · ANC register
  │                                         lib/data/registers.ts  (components/Registers.tsx)
@@ -40,8 +40,9 @@ The server keeps no data. The `/api` routes forward requests to the providers so
    - `GET /api/health` returns `{stt, tts, llm}`: which keys are set (`lib/server/config.ts`).
    - `browserVoices()` finds which languages this browser can speak, waiting up to 1.5 s.
 3. The language choice is restored from localStorage (`LANG_KEY`): `uiLang` for the screen and `voiceLang` for speaking and listening.
-4. `loadDb(today)` loads the register from localStorage `boldidi.v2`, or seeds 5 fictional women plus 3 past visits.
-5. `createSpeaker()` decides whether replies use hosted or browser voice.
+4. Settings are restored from `boldidi.settings` (quiet mode, text size). `loadDb(today)` loads the register from localStorage `boldidi.v3` (migrating `boldidi.v2`), or seeds 6 fictional women plus past visits.
+5. A visit cut off by an interruption is restored from `boldidi.draft` if it is from today and under 3 hours old (state, last reply, what she said), with the `resumed` note. The draft is rewritten after every turn while a visit is in progress and removed once it is saved or dropped.
+6. `createSpeaker()` decides whether replies use hosted or browser voice.
 
 ## 3. One turn, step by step
 
@@ -87,7 +88,9 @@ The `handle(text, mine)` loop in `App.tsx`. `mine` is a run number: if she taps 
 - **Field status:** `empty → heard` (confidence ≥ 0.7) or `unsure` (amber), then `confirmed` after a yes, or `pending` if she skipped it.
 - **Impossible value:** dropped and asked again (`isPlausible` in `lib/rules/alerts.ts`).
 - **Noise in a reply window:** the question repeats once, then the app waits.
-- **On save:** `evaluateAlerts(values)` produces `Alert[]` as codes, and `pendingFields` lists any required fields she skipped.
+- **On save:** `evaluateAlerts(values)` produces `Alert[]` as codes, and `pendingFields` lists any required fields she skipped. If her BP moved 10+/5+ since her last recorded visit, a trend line is said first (`trendLine`).
+- **Commands before a visit (`lib/flow/commands.ts`):** when nothing but a name or a day was said, `runCommand` tries, in order: quiet mode ("chup"), closing a referral ("Pooja PHC gayi thi" → `Outcome.closed`, applied by `closeReferral` in the store), and the morning briefing. Questions go to `answerQuestion`.
+- **`choosing` phase:** when two or more women match the name (`Extraction.nameChoices`), the app asks "Which Sunita…?" and `pickChoice` reads the answer (tola, husband, full name, ordinal). For a visit it then reads back the name with the other fields; for a referral it closes hers. One unclear answer repeats the question; a second carries on without the name.
 
 ## 5. Data shapes (`lib/types.ts`)
 
@@ -104,7 +107,7 @@ Patient      { id, name (Devanagari), nameEn, village, villageEn, month, nextDue
 Line         { text: {en, hi, bn, ...all 10}, tone? }   ← every spoken line is built in all languages at once
 ```
 
-Stored in localStorage `boldidi.v2` as `Db { patients[], visits[], seededOn }`.
+Stored in localStorage `boldidi.v3` as `Db { patients[], visits[], seededOn }`.
 
 ## 6. From one visit to three registers (`lib/data/registers.ts`)
 
@@ -113,6 +116,7 @@ All three views are computed from the same saved visits. Nothing is stored twice
 - **ANC register:** the visits themselves.
 - **Due list:** `dueList()` shows each woman's next visit (from her latest visit, else the seeded `nextDue`), sorted soonest first, with negative days for overdue.
 - **Monthly report:** `monthlyReport()` counts, for the current month, visits, women, high BP, referrals, IFA not taken, danger signs and incomplete visits.
+- **Morning briefing:** `isBriefing()` + `briefing()`: in `fromRest`, a sentence with a "work/kaam" word and no visit fields speaks today's due list, the overdue list and women referred at their last visit. Checked before `answerQuestion`.
 - **Spoken questions:** `answerQuestion()` answers "whose home tomorrow / today / day after" and "how many visits today".
 
 ## 7. Languages
