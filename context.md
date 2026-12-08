@@ -12,18 +12,21 @@ Related files: [decision.md](decision.md) (why things are the way they are) · [
 
 _What is being worked on right now. One to three lines._
 
-- 2026-12-06: playbook gap work merged to `main` via PR #1 (https://github.com/Hustple/bol-didi/pull/1, merge commit `8fa04a6`). Whether Vercel redeployed the live site is not confirmed. Not yet checked by hand in Chrome.
+- 2026-12-09: preparing for the **finale on 13 Dec 2026** (built and demoed in person). All code work is merged to `main` (PR #1). Still open: real-ASHA proof, browser check, keyed run, Vercel redeploy. Whether the team was shortlisted hasn't been confirmed in these notes.
 
 ## Next
 
 _The next concrete steps, in order._
 
-1. **Try it in Chrome** (`npm run dev`, no keys): type "Sunita Devi, saatva mahina, BP 150 by 95, nahi nahi, 140 by 90" → the card should show 140/90 in amber. Check the tones play and the timings show in "How this is running".
-2. **One hosted run with keys** (`.env`): note the Σ ms per turn and the `[bol-didi] extract usage` log lines. Fill the **[measure]** gaps in `pitch/qa.md`, then decide D17 (Opus or Haiku).
-3. **Fill in `pitch/wispr.md`** (your own Flow usage and 1–2 observations; only you can write this).
-4. Record a backup screen video of the demo (`pitch/demo-script.md` checklist).
-5. **Check Vercel:** in the dashboard, is there a new production deploy from `main`? GitHub shows no Vercel deployments or checks on this fork, so the project may be linked elsewhere. If not, redeploy, or connect the project to `Hustple/bol-didi` with `main` as the production branch.
-6. Optional (P2): romanized Tamil/Kannada words in `lib/extract/lexicon/ta.ts` and `kn.ts`.
+1. **Get one real ASHA on record (top priority, D21).** A 15-minute call: she says one visit in her own language, run it through the app, quote her reaction (with consent). This is the proof most competing entries lack.
+2. **Try it in Chrome** (`npm run dev`, no keys): type "Sunita Devi, saatva mahina, BP 150 by 95, nahi nahi, 140 by 90" → the card should show 140/90 in amber. Check the tones play and the timings show in "How this is running".
+3. **One hosted run with keys** (`.env`): note the Σ ms per turn and the `[bol-didi] extract usage` log lines. Fill the **[measure]** gaps in `pitch/qa.md`, then decide D17 (Opus or Haiku).
+4. **Fill in `pitch/wispr.md`** (your own Flow usage and 1–2 observations; only you can write this).
+5. Record a backup screen video of the demo (`pitch/demo-script.md` checklist).
+6. **Check Vercel:** in the dashboard, is there a new production deploy from `main`? GitHub shows no Vercel deployments or checks on this fork, so the project may be linked elsewhere. If not, redeploy, or connect the project to `Hustple/bol-didi` with `main` as the production branch.
+7. **Reframe the pitch scope:** slide 2 and `pitch/business.md` around the ASHA's whole register burden (newborn and immunisation visits too). Other frontline workers and referral follow-up go in as vision only. The demo stays antenatal.
+8. **Prepare to build at the finale:** the newborn home visit is the candidate (new fields, danger rules, words in all 10 language packs, tests). Plan it, but don't build it before steps 1–5.
+9. Optional (P2): romanized Tamil/Kannada words in `lib/extract/lexicon/ta.ts` and `kn.ts`.
 
 ## Blocked / dead ends
 
@@ -47,6 +50,8 @@ _Update this when something here changes._
 | Keys | Optional. `.env` from `.env.example`: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`. There is no `.env` locally as of 2026-12-05 |
 | Git | `origin` = github.com/Hustple/bol-didi, `upstream` = lakshay007/bol-didi. `main` at `8fa04a6` (PR #1 merged). For a fork, `gh pr create` targets upstream by default: always pass `--repo Hustple/bol-didi --base main` |
 | Health | 2026-12-05 (after this session's changes): 188/188 tests, typecheck, lint and build pass. UI changes (tones, timings panel) not yet checked in a browser |
+| Hackathon | **"India Runs on Voice"** (Scaler × Wispr Flow), first edition, so there are no past winners. Rounds 1–2 online (build due 29 Nov, shortlist 2 Dec). **Finale on campus 13 Dec 2026:** "Shortlisted teams build and demo in person, in front of Wispr leadership, AI founders and investors." No published judging criteria; stated values: "a product millions of people could use", "Build something India uses". Top 15 share ₹30 L (₹7 L / 5 L / 3 L, then ₹1.25 L each), plus an investor pitch, a Singapore trip and a Wispr interview. Healthcare track example: "symptom intake in regional languages". <https://hackos.scaler.com/wispr/> |
+| Competitors | ASHA voice-to-form is **not new**. *Sakhi* (Kaggle Gemma 4 Good, May 2026; self-reported): Hindi only, GPU workstation at 15–25 s per visit, no correction workflow for the ASHA, synthetic and role-play tests only. <https://dev.to/tushar9802/building-sakhi-hindi-voice-to-form-for-indias-asha-workers-solo-in-six-weeks-2685>. Also RakshakAI (phone-call health, GSMA Hackathon 2025 winner) and HealthSpeak AI (voice patient history, Ekathon 2025 runner-up) |
 | Pitch | `pitch/demo-script.md`, `pitch/qa.md`, `pitch/business.md`, `pitch/wispr.md` (template). Deck: <https://claude.ai/artifact/FnFYAGjzdknov7YNwiG2nD> (private to you until shared) |
 
 ## Gotchas
@@ -62,13 +67,23 @@ _Things that cost time or are easy to get wrong._
 - **`/api/*` is rate-limited per address (D18) but has no authentication.** The limit is in memory, so on Vercel it is per instance, not global.
 - **Cost and latency figures in `pitch/` are estimates** until a keyed run is measured. Don't present them as measured.
 - **Time saved per visit is an assumption** (no published ASHA figure). Say it as a range to validate in a pilot.
+- **The idea isn't unique.** Judges may have seen ASHA voice-to-form apps. Lead with the live mid-sentence correction, the read-back, 10 languages and real-ASHA proof, not the concept (D21).
+- **No judging criteria are published.** Don't claim to know them; ask mentors and judges on the day what they weigh.
 - Browser voice mode needs **Chrome** and a network connection. Firefox has no speech recognition.
+- The VS Code Simple Browser pane shows the app but **can't use the mic**; use Chrome for voice.
 
 ---
 
 ## Log
 
 _Newest first. One entry per session or milestone: date, what was done, what was learned, where it was left._
+
+### 2026-12-09: hackathon research and positioning
+- PR #1 opened and merged into `main` on the fork (`8fa04a6`); context note pushed (`e6364c8`). GitHub shows no Vercel deployments or checks on the fork, so the live site's redeploy is unconfirmed.
+- Started `npm run dev` on :3000 for side-by-side checks (Chrome; VS Code Simple Browser works without the mic). Headless screenshot confirmed the page renders.
+- Researched the hackathon: first edition, so no past winners; the finale format and stated values are in the snapshot above.
+- Found close competitors (Sakhi and others), so the idea alone won't win. **Decided:** compete on execution and proof; widen the pitch to the whole register burden; keep the demo antenatal (D21).
+- Left at: notes updated; next is the real-ASHA call (Next, step 1).
 
 ### 2026-12-05 (later): playbook gap plan
 - Gap analysis against the hackathon playbook: product engineering strong; pitch, business and Q&A material missing; one demo-breaking bug found.

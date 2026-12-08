@@ -263,3 +263,16 @@ Decision: Short quiet WebAudio tones: rising when the mic opens, falling when it
 Why: Hands-free use means she may not be looking at the screen.
 
 Trade-offs: On a hold-to-talk press the tone overlaps the very start of the recording (quiet, about 0.2 s). The first tap of a session may play the tone slightly late while the browser starts its audio.
+
+## D21. Compete on execution and proof, not novelty; the demo stays antenatal, the pitch widens
+- Date: 2026-12-09
+- Status: Active
+- Where: `pitch/`, the deck, the finale plan in `context.md`
+
+Decision: Don't present Bol Didi as a new idea. Present it as the version that works: "Not a form filler: a register that listens, reads back and catches the referral." Show the differentiators live: 10 languages, mid-sentence correction, read-back with one-field correction, works without AI keys, ₹3–11 per visit. Widen the *pitch* to the ASHA's whole register burden (newborn and immunisation visits too; other frontline workers and referral follow-up as vision), but keep the *demo* on the antenatal visit. Before the finale, the top priority is evidence from at least one real ASHA.
+
+Why: Similar projects exist: *Sakhi* (Hindi voice-to-form for ASHAs, Kaggle Gemma 4 Good, May 2026) and other voice-health hackathon entries. The finale is built and demoed in person before Wispr leadership, AI founders and investors, and the only stated value is "a product millions of people could use". A working, proven product beats a novel one there.
+
+Trade-offs: There's no unique-idea story to lean on, so the demo has to land perfectly. The widened claims are vision, not product: say them that way. Time spent on real-ASHA proof is time not spent on new features.
+
+Watch out: Don't build a second visit type (newborn) before the proof, browser and keyed-run steps are done; it's a candidate for the finale build instead. Recheck the competitor landscape if the finale problem statement changes the track.
