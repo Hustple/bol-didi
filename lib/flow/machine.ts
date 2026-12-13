@@ -4,7 +4,7 @@ import type { Attempt } from "../data/store";
 import { evaluateAlerts, isPlausible } from "../rules/alerts";
 import type { Checkin } from "../data/checkins";
 import { pickChoice } from "../extract/rules";
-import { runCommand } from "./commands";
+import { HELP_LINE, isHelp, runCommand } from "./commands";
 import { alertLines, echo, question, readback, rejection, SAY, savedLine, trendLine, whichLine } from "./speech";
 import {
   FIELD_KEYS,
@@ -50,7 +50,7 @@ export interface FlowState {
   /** "Which Sunita?": the women her answer has to pick between. */
   choices: string[];
   /** What the choice is for: the visit being recorded, or closing a referral. */
-  choiceFor: "visit" | "close" | null;
+  choiceFor: "visit" | "close" | "lookup" | null;
 }
 
 export interface FlowContext {
@@ -273,7 +273,7 @@ function startVisit(heard: Heard, ctx: FlowContext): Outcome {
   const { draft, changed, rejected } = merge(fresh, ex, ctx.today);
   const base = { ...initialState() };
   if (ambiguous.length > 1) return chooseName(base, draft, changed, ambiguous, ctx);
-  if (changed.length) return confirmFields(base, draft, changed);
+  if (changed.length) return confirmFields(base, draft, changed, rejected.map((f) => rejection(f, heard.extraction, ctx.today)));
   // Everything she said was impossible (say, "BP 15 by 95"): say so and ask again.
   return askField({ ...base, asked: 1 }, draft, rejected[0], [rejection(rejected[0], heard.extraction, ctx.today)]);
 }
@@ -334,7 +334,7 @@ function fromConfirming(state: FlowState, heard: Heard, ctx: FlowContext): Outco
   if (hasFields) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
     const { draft: next, changed, rejected } = merge(noted, heard.extraction, ctx.today);
-    if (changed.length) return confirmFields(state, next, changed);
+    if (changed.length) return confirmFields(state, next, changed, rejected.map((f) => rejection(f, heard.extraction, ctx.today)));
     return askField({ ...state, retries: 1 }, next, rejected[0], [rejection(rejected[0], heard.extraction, ctx.today)]);
   }
 
@@ -428,6 +428,9 @@ function fromCancelling(state: FlowState, heard: Heard, ctx: FlowContext): Outco
 
 /** Advance the conversation by one utterance. */
 export function step(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
+  if ((state.phase === "idle" || state.phase === "saved") && !state.work && isHelp(heard.text) && !heard.extraction.patientId) {
+    return { state: { ...initialState(), misses: 0 }, say: [HELP_LINE], listen: false };
+  }
   if (state.work || state.phase === "idle" || state.phase === "saved") {
     const work = workTurn(state,heard,ctx,initialState());
     if (work?.start) {

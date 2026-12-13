@@ -85,6 +85,10 @@ const en: Pack = {
   dueSome: (day, names) =>
     `${day}, ${names.length} ${names.length === 1 ? "home visit is" : "home visits are"} due. ${list(names)}.`,
   visitsToday: (n) => `${n} ${n === 1 ? "visit" : "visits"} recorded today.`,
+  help: "I am Bol Didi. Say a home visit: her name, the month, BP, any problems and the next check-up. You can also ask: who is due tomorrow, or say: today's work.",
+  noReferrals: "No referral is waiting for follow-up.",
+  lastVisit: (name, date) => `${name}, last visit ${date}:`,
+  noVisitYet: (name) => `No visit is recorded yet for ${name}.`,
   overdue: (names) => `Overdue: ${list(names)}.`,
   checkReferred: (names) => `Referred at the last visit, check she went: ${list(names)}.`,
   checkinSee: (name, s) => `${name} said "${s}" on her phone check-in. See her first today.`,

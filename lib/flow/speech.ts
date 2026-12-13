@@ -58,6 +58,11 @@ function phrases(v: VisitValues, fields: FieldKey[], p: Pack, l: Lang): string[]
   return fields.map((f) => phrase(f, v, p, l)).filter((s): s is string => !!s);
 }
 
+/** Fields as a plain list, with nothing in front: "8th month, BP 142 over 92". */
+export function listed(v: VisitValues, fields: FieldKey[]): Text {
+  return each((p, l) => phrases(v, fields, p, l).join(", "));
+}
+
 /** One field said on its own, as when she taps a row of the card. */
 export function fieldSpoken(field: FieldKey, v: VisitValues): Text | null {
   if (!fieldValue(field, v)) return null;

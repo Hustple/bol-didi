@@ -1,10 +1,30 @@
-import { wordSet } from "../extract/normalize";
+import { key, wordSet } from "../extract/normalize";
 import { tokenize } from "../extract/numbers";
+import { each } from "../i18n";
 import type { Heard } from "../types";
 import type { FlowState, Outcome } from "./machine";
-import { QUIET_ON } from "./speech";
+import { question, QUIET_ON } from "./speech";
 
 const QUIET = wordSet("chup", "quiet", "silent", "mute", "चुप");
+
+const HELP = wordSet("hello", "hi", "hey", "namaste", "namaskar", "help", "madad", "sahayata", "नमस्ते", "नमस्कार", "मदद", "हेलो", "हैलो");
+const HELP_PHRASES: string[][] = [
+  ["who", "are", "you"], ["what", "can", "you"], ["what", "do", "you"], ["how", "does", "this"], ["how", "to", "use"],
+  ["kaun", "ho"], ["kya", "kar", "sakti"], ["kaise", "chalta"], ["कौन", "हो"], ["क्या", "कर", "सकती"],
+].map((p) => p.map(key));
+
+const START_PHRASES: string[][] = [["start", "over"], ["start", "again"], ["phir", "se"], ["fir", "se"], ["फिर", "से"]].map((p) => p.map(key));
+
+const has = (sq: string[], p: string[]) => sq.some((_, i) => p.every((w, j) => sq[i + j] === w));
+
+/** "Hello", "help", "who are you?": tell her what she can say. */
+export function isHelp(text: string): boolean {
+  const sq = tokenize(text).map((t) => t.sq);
+  if (sq.length <= 4 && sq.some((w) => HELP.has(w))) return true;
+  return HELP_PHRASES.some((p) => has(sq, p));
+}
+
+export const HELP_LINE = { text: each((p) => p.help) };
 
 export function hasWord(text: string, words: Set<string>): boolean {
   return tokenize(text).some((t) => words.has(t.sq));
@@ -17,6 +37,13 @@ export function hasWord(text: string, words: Set<string>): boolean {
 export function runCommand(heard: Heard, rest: FlowState, onlyNameOrDay: boolean): Outcome | null {
   const ex = heard.extraction;
   const idle = { ...rest, misses: 0 };
+
+  if (onlyNameOrDay && !ex.patientId && isHelp(heard.text)) return { state: idle, say: [HELP_LINE], listen: false };
+
+  // "Start over", "phir se": ready for a name.
+  if (onlyNameOrDay && !ex.name && START_PHRASES.some((p) => has(tokenize(heard.text).map((t) => t.sq), p))) {
+    return { state: idle, say: [question("name")], listen: true };
+  }
 
   // "Chup": replies go to the screen. Short, and nothing else in it.
   if (onlyNameOrDay && !ex.name && tokenize(heard.text).length <= 4 && hasWord(heard.text, QUIET)) {

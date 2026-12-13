@@ -1,6 +1,6 @@
 import { newbornSchedule, type Newborn } from "../data/newborn";
 import { dailySummary, openReferral, reasons, words, worklist, type Change } from "../data/work";
-import { answerQuestion, briefing, dueList, isBriefing } from "../data/registers";
+import { answerQuestion, briefing, dueList, isBriefing, isRiskQuestion } from "../data/registers";
 import type { Attempt } from "../data/store";
 import { addDays, parseDate } from "../extract/dates";
 import { normalize } from "../extract/normalize";
@@ -274,6 +274,8 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     const row = worklist(ctx).find((r) => r.patient.id === hits[0].id);
     return row ? reply({ text: each((_, l) => personName(l, row.patient) + " · " + reasons(row, l)) }) : reply(SAY.unclear);
   }
+  // "Who is high risk?", "kitne referral baaki hain?": the open referrals.
+  if (isQuestion && !hits.length && isRiskQuestion(s)) return reply(answerQuestion(s, ctx));
   if (summary.test(s) && !history.test(s)) return { ...reply(dailySummary(ctx)), handover: true };
   if (next.test(s) || (locality && !hits.length && (isQuestion || isBriefing(s)))) {
     const number = locality && tokenize(locality[1])[0]?.num;
