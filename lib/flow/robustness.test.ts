@@ -384,3 +384,9 @@ describe("off-script in Bengali, Telugu, Tamil, Gujarati, Kannada, Malayalam and
     expect(read("ಗೀತಾ ಪಾಸ್ವಾನ್, ಮಗು ಚಲಿಸುತ್ತಿಲ್ಲ").symptoms).toContain("reduced_movement");
   });
 });
+
+it("Bengali 'নয় মাস' is the ninth month; 'নয়' elsewhere is still 'not'", () => {
+  expect(read("গীতা পাসওয়ান, নয় মাস, খিঁচুনি হচ্ছে").month).toBe(9);
+  expect(read("গীতা পাসওয়ান, নয় মাসে").month).toBe(9);
+  expect(read("গীতা পাসওয়ান, সাত মাস, পা ফোলা নয়").symptoms ?? []).not.toContain("swelling");
+});

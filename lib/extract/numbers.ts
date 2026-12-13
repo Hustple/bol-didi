@@ -56,6 +56,8 @@ const MARATHI: string[][] = [
 ];
 /** Marathi hundreds, split into the parser's words: "एकशे अठरा" is "एक सौ अठरा". */
 const MARATHI_HUNDREDS: Record<string, string> = { "एकशे": "एक सौ", "शंभर": "सौ", "दोनशे": "दो सौ" };
+/** Bengali "নয়" is "nine" and also "is not": nine only right before "মাস" (month). */
+const BENGALI_NINE = normalize("নয়");
 
 const ENGLISH: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -170,9 +172,14 @@ export function tokenize(text: string): Tok[] {
   const norm = normalize(text);
   if (!norm) return [];
   // Words in other Indian languages become the parser's own words first.
-  const atoms = norm
-    .split(" ")
-    .flatMap((w) => (MARATHI_HUNDREDS[w] ?? canonical(w)).split(" "))
+  const words = norm.split(" ");
+  const atoms = words
+    .flatMap((w, i) =>
+      (w === BENGALI_NINE && canonical(words[i + 1] ?? "") === "mahina"
+        ? "nau"
+        : (MARATHI_HUNDREDS[w] ?? canonical(w))
+      ).split(" "),
+    )
     .map(toAtom);
   const toks: Tok[] = [];
   const emit = (from: number, to: number, num: number) => {
