@@ -16,7 +16,12 @@ const SKIP_WORDS = wordSet("skip", "chhodo", "chodo", "छोड़ो", "छो
 const SKIP_PHRASES: string[][] = [
   ["pata", "nahi"], ["nahi", "pata"], ["malum", "nahi"], ["nahi", "malum"], ["baad", "mein"], ["baad", "me"],
   ["abhi", "nahi"], ["पता", "नहीं"], ["नहीं", "पता"], ["मालूम", "नहीं"], ["नहीं", "मालूम"], ["बाद", "में"], ["अभी", "नहीं"],
+  ["rehne", "do"], ["rahne", "do"], ["रहने", "दो"], ["leave", "it"],
   ["dont", "know"], ["don", "t", "know"], ["do", "not", "know"], ["not", "sure"], ["no", "idea"], ["fill", "later"], ["ask", "later"],
+].map((p) => p.map(key));
+/** "band karo", "ruk jao": stop this visit. Two words, so "iron band hai" stays a denial. */
+const CANCEL_PHRASES: string[][] = [
+  ["band", "karo"], ["band", "kar", "do"], ["बंद", "करो"], ["बंद", "कर", "दो"],
 ].map((p) => p.map(key));
 const QUESTION = wordSet(
   "kiske", "kiska", "kiski", "kinke", "kaun", "kitne", "kitni", "kitna", "kahan", "kab", "who", "whose", "whom", "how",
@@ -32,7 +37,7 @@ export function detectIntent(text: string): Intent {
   if (!sq.length) return "unclear";
   const hasPhrase = (p: string[]) => sq.some((_, i) => p.every((w, j) => sq[i + j] === w));
 
-  if (sq.some((w) => CANCEL.has(w))) return "cancel";
+  if (sq.some((w) => CANCEL.has(w)) || CANCEL_PHRASES.some(hasPhrase)) return "cancel";
   if (sq.some((w) => SKIP_WORDS.has(w)) || SKIP_PHRASES.some(hasPhrase)) return "skip";
   if (sq.some((w) => QUESTION.has(w))) return "question";
   if (sq.some((w) => NO.has(w))) return "no";

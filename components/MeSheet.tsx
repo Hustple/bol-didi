@@ -7,6 +7,7 @@ import { PACKS, type Lang } from "@/lib/i18n";
 import type { Profile } from "@/lib/profile";
 import { todayIso } from "@/lib/extract/dates";
 import { Vault, vault } from "@/lib/secure/vault";
+import { loadWhisper, onWhisper, removeWhisper, whisperDownloaded, whisperState, whisperSupported, type WhisperState } from "@/lib/voice/whisper";
 
 interface Props {
   open: boolean;
@@ -49,6 +50,10 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
   const [note, setNote] = useState<string | null>(null);
   const [hasPin, setHasPin] = useState(vault.hasPin);
   const [copy, setCopy] = useState<string | null>(null);
+  const [model, setModel] = useState<WhisperState>(whisperState);
+  const [hasModel, setHasModel] = useState(false);
+
+  useEffect(() => onWhisper(setModel), []);
 
   useEffect(() => {
     const d = ref.current;
@@ -58,6 +63,7 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
       void Promise.resolve().then(() => {
         setDraft(profile);
         setHasPin(vault.hasPin);
+        setHasModel(whisperDownloaded());
         setPin(null);
         setNote(null);
         setError(undefined);
@@ -242,6 +248,55 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
                   />
                 </div>
               </section>
+
+              {whisperSupported() && (
+                <section className="me-group" aria-labelledby="me-offline-title">
+                  <p id="me-offline-title" className="text-size-title">
+                    {t.offlineTitle}
+                  </p>
+                  {model.kind === "ready" || (hasModel && model.kind !== "loading") ? (
+                    <p className="me-state" data-on>
+                      {t.offlineReady}
+                    </p>
+                  ) : (
+                    <p className="me-small">{t.offlineNote}</p>
+                  )}
+                  {model.kind === "loading" && (
+                    <div className="me-progress" role="progressbar" aria-valuenow={model.percent} aria-valuemin={0} aria-valuemax={100} aria-label={t.offlineGetting(model.percent)}>
+                      <span style={{ width: `${model.percent}%` }} />
+                      <em>{t.offlineGetting(model.percent)}</em>
+                    </div>
+                  )}
+                  {model.kind === "error" && <p className="me-small me-error">{t.offlineFailed}</p>}
+                  <div className="me-row">
+                    {model.kind !== "ready" && !hasModel && model.kind !== "loading" && (
+                      <button
+                        type="button"
+                        className="me-btn me-btn-main"
+                        onClick={() => {
+                          void loadWhisper()
+                            .then(() => setHasModel(true))
+                            .catch(() => {});
+                        }}
+                      >
+                        {t.offlineGet}
+                      </button>
+                    )}
+                    {(model.kind === "ready" || hasModel) && model.kind !== "loading" && (
+                      <button
+                        type="button"
+                        className="me-btn me-btn-quiet"
+                        onClick={async () => {
+                          await removeWhisper();
+                          setHasModel(false);
+                        }}
+                      >
+                        {t.offlineRemove}
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
 
               {deferredInstall && (
                 <button

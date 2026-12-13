@@ -10,6 +10,7 @@ import { applyChange, words } from "@/lib/data/work";
 import { Registers } from "./Registers";
 import { RegisterSheet } from "./RegisterSheet";
 import { MeSheet } from "./MeSheet";
+import { Decided, type DecidedTurn } from "./Decided";
 import type { Profile } from "@/lib/profile";
 import { Wellbeing } from "./Wellbeing";
 import { CHECKIN_STORE, flaggedCheckins, loadCheckins, type Checkin } from "@/lib/data/checkins";
@@ -26,6 +27,7 @@ import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/li
 import type { FieldKey, Heard, Line, Patient, Visit } from "@/lib/types";
 import { browserSttSupported, hostedSttSupported, listen, SttError, type ListenSession, type SttMode, type SttProblem } from "@/lib/voice/stt";
 import { playCue, unlockCues } from "@/lib/voice/cues";
+import { loadWhisper, whisperDownloaded, whisperSupported } from "@/lib/voice/whisper";
 import { browserVoices, createSpeaker, type Speaker } from "@/lib/voice/tts";
 
 type Ui = "idle" | "listening" | "thinking" | "speaking";
@@ -253,6 +255,9 @@ interface AppProps {
 
 export default function App({ profile, onProfile, onLock, onRestored }: AppProps) {
   const [meOpen, setMeOpen] = useState(false);
+  const [decided, setDecided] = useState<DecidedTurn | null>(null);
+  /** Which engine heard the sentence being handled, for "How Didi decided". */
+  const heardByRef = useRef<SttMode | "typed">("typed");
   const [boot, setBoot] = useState<Boot | null>(null);
   const [recovery,setRecovery] = useState(false);
   const [failed,setFailed] = useState<{text:string} | {demo:boolean} | null>(null);
@@ -477,10 +482,18 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     keepDraft((inVisit(flow) && flow.draft) || flow.work || flow.historyReturn ? { revision:db.revision, day: boot.today, at: Date.now(), flow, lines, heard } : null);
   }, [boot, db, flow, lines, heard]);
 
+  // Offline with the listening model on the phone: load it now, in the
+  // background, so her first sentence is not the one that waits for it.
+  useEffect(() => {
+    if (!online && whisperDownloaded() && whisperSupported()) void loadWhisper().catch(() => {});
+  }, [online]);
+
   const sttMode = useCallback((): SttMode => {
     const b = bootRef.current;
     if (!b) return "none";
     if (b.caps.stt && navigator.onLine && !hostedDownRef.current && hostedSttSupported()) return "hosted";
+    // No network: Whisper on the phone, if she has downloaded it.
+    if ((!navigator.onLine || !b.browserStt) && whisperDownloaded() && whisperSupported()) return "local";
     return b.browserStt ? "browser" : "none";
   }, []);
 
@@ -600,6 +613,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           saveQuiet(true);
         }
         if (out.say.length) setLines(out.say);
+        setDecided({ heardBy: heardByRef.current, sttMs: stt, understandMs, heard: understood, values: out.saved ?? out.state.draft?.values ?? null });
 
         const speakFrom = performance.now();
         let speakMs: number | undefined;
@@ -625,6 +639,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
         // The reply window: the mic opens by itself for six seconds.
         const mode = sttMode();
+        heardByRef.current = mode;
         if (!out.listen || mode === "none") {
           setUi("idle");
           return;
@@ -676,6 +691,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     }
     const mine = interrupt();
     const mode = sttMode();
+    heardByRef.current = mode;
     if (mode === "none") {
       report(new SttError("unsupported"));
       return;
@@ -759,6 +775,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const submitText = useCallback(
     (text: string,targetVisit?:string) => {
       if (!text.trim() || !bootRef.current || writing.current) return;
+      heardByRef.current = "typed";
       const mine = interrupt();
       // On a phone the reply is at the top of the page: put the keyboard away and go there.
       if (window.matchMedia("(max-width: 959px)").matches) {
@@ -832,6 +849,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     const b = bootRef.current;
     if (!b) return;
     interrupt();
+    setDecided(null);
     if (writing.current) return;
     const fresh: Db = demo ? seed(b.today) : {patients:[],visits:[],seededOn:b.today,demo:false};
     fresh.revision = newId();
@@ -1008,7 +1026,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             {boot && (
               <a className="mode" href="#running" data-hosted={hosted || undefined}>
                 <i aria-hidden="true" />
-                {hosted ? t.modeHosted : t.modeBrowser}
+                {hosted ? t.modeHosted : !online && whisperDownloaded() ? t.modeLocal : t.modeBrowser}
               </a>
             )}
             {lines.length === 0 && !heard && !interim ? (
@@ -1040,6 +1058,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                     ))}
                   </div>
                 )}
+                {decided && boot && shownLines.length > 0 && <Decided turn={decided} lang={uiLang} today={boot.today} />}
               </div>
             )}
             {failed && <div role="alert" className="work-error work-actions">{saveError}
