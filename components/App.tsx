@@ -5,6 +5,8 @@ import { AlertIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, Pla
 import { LanguageSheet, TEXT_SIZES, type SheetMode } from "./LanguageSheet";
 import { applyTheme, isTheme, type Theme } from "@/lib/theme";
 import { vault } from "@/lib/secure/vault";
+import { Worklist } from "./Worklist";
+import { applyChange, words } from "@/lib/data/work";
 import { Registers } from "./Registers";
 import { RegisterSheet } from "./RegisterSheet";
 import { MeSheet } from "./MeSheet";
@@ -15,9 +17,10 @@ import { CHECKIN_STORE, flaggedCheckins, loadCheckins, type Checkin } from "@/li
 import { unsentCount } from "@/lib/data/export";
 import { applyLearned, learnedThisWeek, learnFromTurn, loadLearned, markUsed, mergeLearned, saveLearned, type LearnedWord, type Missed } from "@/lib/learn/words";
 import { VisitCard } from "./VisitCard";
-import { addVisit, closeReferral, loadDb, resetDb, saveDb, type Db } from "@/lib/data/store";
+import { addVisit, closeReferral, loadDb, seed, saveDb, type Db } from "@/lib/data/store";
 import { todayIso } from "@/lib/extract/dates";
 import { understand } from "@/lib/extract/understand";
+import { historyQuestion, localRequest } from "@/lib/flow/work";
 import { initialState, step, type FlowState } from "@/lib/flow/machine";
 import { alertText, fieldSpoken, placeName } from "@/lib/flow/speech";
 import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/lib/i18n";
@@ -114,6 +117,7 @@ const DRAFT_KEY = "boldidi.draft";
 const DRAFT_HOURS = 3;
 
 interface Kept {
+  revision?: string;
   day: string;
   at: number;
   flow: FlowState;
@@ -133,7 +137,7 @@ function keepDraft(kept: Kept | null): void {
 function keptDraft(today: string): Kept | null {
   try {
     const k = JSON.parse(vault.getItem(DRAFT_KEY) ?? "null") as Kept | null;
-    if (!k || k.day !== today || Date.now() - k.at > DRAFT_HOURS * 3600_000 || !k.flow?.draft) return null;
+    if (!k || k.day !== today || Date.now() - k.at > DRAFT_HOURS * 3600_000 || (!k.flow?.draft && !k.flow?.work && !k.flow?.historyReturn)) return null;
     return k;
   } catch {
     return null;
@@ -162,6 +166,8 @@ function problemText(t: Pack["ui"], problem: SttProblem, voiceLang: Lang): strin
 
 function samplesFor(flow: FlowState, voice: Pack, ui: Pack["ui"]): Sample[] {
   const s = voice.samples;
+  if (flow.work?.kind === "confirm") return [{text:s.yes,label:ui.yes},{text:"cancel",label:ui.no}];
+  if (flow.work?.kind === "fill") return [{text:s.answer[flow.work.field],label:ui.tryAnswer}];
   if (flow.phase === "cancelling") {
     return [
       { text: s.yes, label: ui.tryDiscard },
@@ -198,7 +204,9 @@ function samplesFor(flow: FlowState, voice: Pack, ui: Pack["ui"]): Sample[] {
  */
 function bigAnswers(flow: FlowState, voice: Pack, ui: Pack["ui"], patients: Patient[], uiLang: Lang, voiceLang: Lang): Sample[] {
   const s = voice.samples;
-  if (flow.retries < 1) return [];
+  if (flow.work?.kind === "confirm") return [{text:s.yes,label:ui.yes},{text:"cancel",label:ui.no}];
+  if (flow.work?.kind === "fill") return [{text:"cancel",label:ui.close}];
+  if (flow.retries < 1 && !flow.work && flow.phase !== "confirming" && flow.phase !== "choosing" && flow.phase !== "asking") return [];
   if (flow.phase === "confirming") {
     return [
       { text: s.yes, label: ui.yes },
@@ -220,7 +228,7 @@ function bigAnswers(flow: FlowState, voice: Pack, ui: Pack["ui"], patients: Pati
       return [{ text: s.yes, label: ui.yes }, { text: s.no, label: ui.no }, later];
     }
     if (flow.pending === "symptoms") return [{ text: s.no, label: ui.no }, later];
-    return [later];
+    return flow.pending==="name" ? [{text:"cancel",label:ui.tryCancel}] : [later];
   }
   return [];
 }
@@ -229,7 +237,8 @@ function statusText(ui: Ui, flow: FlowState, t: Pack["ui"]): string {
   if (ui === "listening") return t.listening;
   if (ui === "thinking") return t.thinking;
   if (ui === "speaking") return t.speaking;
-  if (flow.phase === "confirming" || flow.phase === "cancelling") return t.sayYesNo;
+  if (flow.work?.kind === "confirm" || flow.phase === "confirming" || flow.phase === "cancelling") return t.sayYesNo;
+  if (flow.work) return t.sayAnswer;
   if (flow.phase === "asking" || flow.phase === "choosing") return t.sayAnswer;
   return t.sayVisit;
 }
@@ -250,6 +259,10 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   /** Which engine heard the sentence being handled, for "How Didi decided". */
   const heardByRef = useRef<SttMode | "typed">("typed");
   const [boot, setBoot] = useState<Boot | null>(null);
+  const [recovery,setRecovery] = useState(false);
+  const [failed,setFailed] = useState<{text:string} | {demo:boolean} | null>(null);
+  const [preview,setPreview] = useState(false);
+  const writing = useRef(false);
   const [db, setDb] = useState<Db | null>(null);
   const [flow, setFlow] = useState<FlowState>(initialState);
   const [ui, setUi] = useState<Ui>("idle");
@@ -310,7 +323,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     (async () => {
       const today = todayIso();
       const [caps, voices] = await Promise.all([
-        fetch("/api/health")
+        fetch("/api/health",{signal:AbortSignal.timeout(5000)})
           .then((r) => (r.ok ? (r.json() as Promise<Caps>) : NO_CAPS))
           .catch(() => NO_CAPS),
         browserVoices(),
@@ -336,6 +349,9 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       applyTextSize(size);
       setSentAt(typeof settings.sentAt === "number" ? settings.sentAt : undefined);
       setWellbeing(settings.wellbeing ?? {});
+      let loaded: Db | null;
+      try { loaded = loadDb(); }
+      catch { setRecovery(true); return; }
       const words = loadLearned();
       learnedRef.current = words;
       setLearned(words);
@@ -347,10 +363,9 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       setTheme(th);
       applyTheme(th);
       setTryOpen(window.matchMedia("(min-width: 960px)").matches);
-      const loaded = loadDb(today);
       // A visit cut off by a call or a closed tab comes back where it stopped.
       const kept = keptDraft(today);
-      if (kept) {
+      if (kept && loaded && kept.revision === loaded.revision) {
         flowRef.current = kept.flow;
         setFlow(kept.flow);
         setLines(kept.lines);
@@ -389,7 +404,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
   // Network comes and goes in the field; the app says so and works on.
   useEffect(() => {
-    const on = () => setOnline(true);
+    const on = () => { setOnline(true); hostedDownRef.current=false; setHostedSttDown(false); };
     const off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
@@ -427,6 +442,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       });
   }, []);
 
+  const hasRegister = !!db;
   // The page leaves room for the dock at whatever height it is drawn.
   useEffect(() => {
     const dock = dockRef.current;
@@ -436,13 +452,35 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     );
     ro.observe(dock);
     return () => ro.disconnect();
+  }, [hasRegister]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      const now = new Date();
+      const today = todayIso(now);
+      if (bootRef.current && bootRef.current.today !== today) {
+        bootRef.current = {...bootRef.current,today};
+        setBoot(bootRef.current);
+      }
+      clearTimeout(timer);
+      timer = setTimeout(refresh, new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).getTime()-now.getTime()+100);
+    };
+    refresh();
+    document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("focus",refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("focus",refresh);
+    };
   }, []);
 
   // Keep the visit in progress on the phone after every turn; forget it once it is saved or dropped.
   useEffect(() => {
-    if (!boot) return;
-    keepDraft(inVisit(flow) && flow.draft ? { day: boot.today, at: Date.now(), flow, lines, heard } : null);
-  }, [boot, flow, lines, heard]);
+    if (!boot || !db) return;
+    keepDraft((inVisit(flow) && flow.draft) || flow.work || flow.historyReturn ? { revision:db.revision, day: boot.today, at: Date.now(), flow, lines, heard } : null);
+  }, [boot, db, flow, lines, heard]);
 
   // Offline with the listening model on the phone: load it now, in the
   // background, so her first sentence is not the one that waits for it.
@@ -469,8 +507,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       hostedDownRef.current = true;
       setHostedSttDown(true);
     }
-    if (code === "unsupported" || code === "language" || (code === "network" && !navigator.onLine)) {
-      // No mic here: open the typing box and put her in it.
+    {
+      // Preserve the draft and offer typing after any listening failure.
       setTryOpen(true);
       requestAnimationFrame(() => typeRef.current?.focus({ preventScroll: true }));
     }
@@ -480,14 +518,16 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
   /** One turn of the conversation, and every hands-free reply that follows it. */
   const handle = useCallback(
-    async (first: string, mine: number) => {
-      const b = bootRef.current;
-      if (!b) return;
+    async (first: string, mine: number, targetVisit?:string) => {
+      if (!bootRef.current) return;
+      setFailed(null);
+      setPreview(false);
       let text = first;
 
       for (;;) {
         const current = dbRef.current;
-        if (!current) return;
+        const b = bootRef.current;
+        if (!current || !b) return;
         const state = flowRef.current;
         const lang = voiceRef.current;
         setHeard(text);
@@ -502,7 +542,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         sttMs.current = undefined;
         const understandFrom = performance.now();
         // Her own words, learned from her corrections, are put in first.
-        const own = applyLearned(text, learnedRef.current);
+        const local = !!state.historyReturn || historyQuestion(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
+        const own = local ? {text, used:[]} : applyLearned(text, learnedRef.current);
         if (own.used.length) {
           const next = markUsed(learnedRef.current, own.used);
           learnedRef.current = next;
@@ -511,11 +552,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         const understood = await understand(own.text, {
           today: b.today,
           patients: current.patients,
-          hint: state.phase === "asking" ? (state.pending ?? undefined) : undefined,
+          hint: state.work?.kind === "fill" ? state.work.field : state.phase === "asking" ? (state.pending ?? undefined) : undefined,
           nameKnown: midVisit && !!state.draft?.values.name,
           phase: state.phase,
           // Offline the model can't be reached: the rule reader answers alone, at once.
-          useLlm: b.caps.llm && navigator.onLine,
+          useLlm: b.caps.llm && navigator.onLine && !local,
           lang,
         });
         if (mine !== run.current) return;
@@ -525,6 +566,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           today: b.today,
           patients: current.patients,
           visits: current.visits,
+          attempts: current.attempts,
+          targetVisit,
           now: Date.now(),
           newId,
           checkins: checkinsRef.current,
@@ -539,22 +582,31 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           saveLearned(next);
           setJustLearned(taught.learned[0]);
         }
-        flowRef.current = out.state;
-        setFlow(out.state);
-        if (out.saved) {
-          const next = addVisit(current, out.saved, out.newPatient);
+        targetVisit = undefined;
+        const next = out.saved ? addVisit(current,out.saved,out.newPatient) :
+          out.closed ? closeReferral(current,out.closed.visitId,b.today) :
+          out.change ? applyChange(current,out.change) : null;
+        if (next) {
+          next.revision = newId();
+          writing.current = true;
+          try {
+            await saveDb(next);
+          } catch {
+            setFailed({text});
+            setUi("idle");
+            return;
+          } finally {
+            writing.current = false;
+          }
           dbRef.current = next;
           setDb(next);
-          saveDb(next);
-          setLastSaved(out.saved);
+          if (out.saved) setLastSaved(out.saved);
           void playCue("saved");
         }
-        if (out.closed && dbRef.current) {
-          const next = closeReferral(dbRef.current, out.closed.visitId, b.today);
-          dbRef.current = next;
-          setDb(next);
-          saveDb(next);
-        }
+        flowRef.current = out.state;
+        setFlow(out.state);
+        setPreview(!!out.handover);
+        if (mine !== run.current) return;
         if (out.quiet) {
           quietRef.current = true;
           setQuiet(true);
@@ -631,7 +683,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   }, []);
 
   const pressMic = useCallback(() => {
-    if (!bootRef.current) return;
+    if (!bootRef.current || writing.current) return;
     // A second tap ends a hands-free recording.
     if (ui === "listening" && session.current && tapSession.current) {
       session.current.stop();
@@ -721,8 +773,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   }, [pressMic, releaseMic]);
 
   const submitText = useCallback(
-    (text: string) => {
-      if (!text.trim() || !bootRef.current) return;
+    (text: string,targetVisit?:string) => {
+      if (!text.trim() || !bootRef.current || writing.current) return;
       heardByRef.current = "typed";
       const mine = interrupt();
       // On a phone the reply is at the top of the page: put the keyboard away and go there.
@@ -730,7 +782,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         typeRef.current?.blur();
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
-      void handle(text.trim(), mine);
+      void handle(text.trim(), mine,targetVisit);
     },
     [handle, interrupt],
   );
@@ -793,12 +845,22 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     [uiLang],
   );
 
-  const reset = useCallback(() => {
+  const reset = useCallback(async (demo:boolean) => {
     const b = bootRef.current;
     if (!b) return;
     interrupt();
     setDecided(null);
-    const fresh = resetDb(b.today);
+    if (writing.current) return;
+    const fresh: Db = demo ? seed(b.today) : {patients:[],visits:[],seededOn:b.today,demo:false};
+    fresh.revision = newId();
+    writing.current = true;
+    try { await saveDb(fresh); }
+    catch { setFailed({demo}); return; }
+    finally { writing.current = false; }
+    setFailed(null);
+    setPreview(false);
+    setSentAt(undefined);
+    saveSetting({sentAt:undefined});
     dbRef.current = fresh;
     setDb(fresh);
     flowRef.current = initialState();
@@ -872,7 +934,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const alerts = saved && lastSaved ? lastSaved.alerts : [];
   const learnedWeek = boot ? learnedThisWeek(learned, Date.now()) : 0;
   const flags = db && boot ? flaggedCheckins(checkins, db.visits, boot.today) : [];
-  const unsent = db ? unsentCount(db, sentAt) : 0;
+  const unsent = db ? unsentCount(db, sentAt,boot?.today.slice(0,7)) : 0;
   // The weekly "How are you?": after a calm visit (no alert to deal with), once a week, unless she said not to.
   const daysSinceAsked = wellbeing?.lastAsked && boot ? Math.round((Date.parse(boot.today) - Date.parse(wellbeing.lastAsked)) / 86400_000) : Infinity;
   const showWellbeing = !!boot && saved && !!lastSaved && lastSaved.alerts.length === 0 && !wellbeing?.off && daysSinceAsked >= WELLBEING_DAYS;
@@ -913,6 +975,17 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       ]
     : [];
 
+  const w = words(uiLang);
+  const saveError = uiLang==="hi" ? "सेव नहीं हुआ। फोन की जगह जांचें।" : "Could not save. Check available storage.";
+  if (recovery || (boot && !db)) return <main className="work-panel work-start">
+    <h1>Bol Didi</h1>
+    {recovery ? <p role="alert">{uiLang==="hi"?"रजिस्टर नहीं खुला। डेटा नहीं बदला गया।":"Cannot open the register. Existing data has been kept."}</p> :
+      <div className="work-actions">
+        <button onClick={()=>reset(true)}>{w.demo}</button>
+        <button onClick={()=>reset(false)}>{w.own}</button>
+      </div>}
+    {failed && <p className="work-error" role="alert">{saveError}</p>}
+  </main>;
   return (
     <div className="app">
       <header className="bar">
@@ -949,6 +1022,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       <main className="stage">
         <div className="col-speak">
           <section className="talk" aria-live="polite">
+            {db?.demo && <strong className="demo-marker">{w.demo}</strong>}
             {boot && (
               <a className="mode" href="#running" data-hosted={hosted || undefined}>
                 <i aria-hidden="true" />
@@ -987,6 +1061,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 {decided && boot && shownLines.length > 0 && <Decided turn={decided} lang={uiLang} today={boot.today} />}
               </div>
             )}
+            {failed && <div role="alert" className="work-error work-actions">{saveError}
+              <button onClick={()=>"demo" in failed?reset(failed.demo):submitText(failed.text)}>{w.retry}</button></div>}
             {!online && (
               <p className="offline" role="status">
                 <i aria-hidden="true" />
@@ -1026,6 +1102,9 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             </section>
           )}
 
+          {db && boot && !inVisit(flow) && !flow.work && <Worklist key={db.revision}
+            day={{...db,today:boot.today,checkins}} lang={uiLang} submit={submitText}
+            preview={preview} onClose={()=>setPreview(false)} />}
           {showWellbeing && boot && (
             <Wellbeing
               lang={uiLang}
@@ -1192,9 +1271,9 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 </p>
               )}
               <p className="fine">{t.fineprint}</p>
-              <button type="button" className="reset" onClick={reset}>
+              {db?.demo && <button type="button" className="reset" onClick={()=>{if(window.confirm(t.resetWarn)) void reset(true);}}>
                 {t.reset}
-              </button>
+              </button>}
             </details>
           )}
         </div>

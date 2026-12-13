@@ -1,4 +1,5 @@
 "use client";
+import { words } from "@/lib/data/work";
 
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, CloseIcon, SendIcon } from "./icons";
@@ -56,7 +57,6 @@ export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, 
     try {
       if (navigator.share) await navigator.share({ title: t.exportTitle, text });
       else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-      onSent();
       setShared(true);
     } catch {
       // She closed the share sheet: nothing was sent.
@@ -65,7 +65,6 @@ export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, 
 
   const print = () => {
     window.print();
-    onSent();
   };
 
   return (
@@ -73,8 +72,8 @@ export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, 
       {open && (
         <div className="page">
           <div className="page-tools">
-            <p className="page-status" data-ok={unsent === 0 || shared || undefined}>
-              {unsent === 0 || shared ? (
+            <p className="page-status" data-ok={unsent === 0 || undefined}>
+              {unsent === 0 ? (
                 <>
                   <CheckIcon size={16} /> {t.allSent}
                 </>
@@ -132,6 +131,7 @@ export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, 
           </article>
 
           <div className="page-actions">
+            {shared && unsent > 0 && <button type="button" className="page-btn" onClick={onSent}>{words(lang).shared}</button>}
             <button type="button" className="page-btn page-btn-main" onClick={share}>
               <SendIcon />
               {t.shareAnm}

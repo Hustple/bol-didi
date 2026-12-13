@@ -7,7 +7,19 @@ import { vault } from "../secure/vault";
 // she has set one (lib/secure/vault.ts). The server keeps nothing, so no
 // patient detail ever leaves the phone unless a hosted voice provider is on.
 
+export interface Attempt {
+  id: string;
+  patientId: string;
+  at: number;
+  date: string;
+  reason: "absent" | "declined" | "unreachable" | "reschedule";
+  revisit?: string;
+}
+
 export interface Db {
+  attempts?: Attempt[];
+  demo?: boolean;
+  revision?: string;
   patients: Patient[];
   visits: Visit[];
   seededOn: string;
@@ -48,42 +60,26 @@ export function seed(today: string): Db {
     past("s3", patients[3], 4, { month: 3, bp: { sys: 108, dia: 70 }, weight: 49, symptoms: ["vomiting"], ifa: false, nextVisit: addDays(today, 3) }),
   ];
 
-  return { patients, visits, seededOn: today };
+  return { patients, visits, seededOn: today, demo: true };
 }
 
-export function loadDb(today: string): Db {
-  if (typeof window === "undefined") return seed(today);
-  try {
-    for (const k of [STORAGE_KEY, ...OLDER_KEYS]) {
-      const raw = vault.getItem(k);
-      if (!raw) continue;
-      const db = JSON.parse(raw) as Db;
-      if (Array.isArray(db.patients) && Array.isArray(db.visits)) {
-        if (k !== STORAGE_KEY) saveDb(db);
-        return db;
-      }
-    }
-  } catch {
-    // Unreadable storage: fall through to a fresh register.
+/** null is a first run. Never seed over an unreadable register. */
+export function loadDb(): Db | null {
+  for (const key of [STORAGE_KEY, ...OLDER_KEYS]) {
+    const raw = vault.getItem(key);
+    if (raw === null) continue;
+    const db = JSON.parse(raw) as Db;
+    if (!Array.isArray(db.patients) || !Array.isArray(db.visits) ||
+        db.visits.some(v => !v.id || !Array.isArray(v.pendingFields) || !Array.isArray(v.alerts)) ||
+        db.patients.some(p => !p.id || !p.name || !p.nameEn || typeof p.village !== "string" || (p.newborn && (!Array.isArray(p.newborn.completed) || !p.newborn.birth))) ||
+        (db.attempts !== undefined && !Array.isArray(db.attempts))) throw new Error("Invalid register");
+    return db;
   }
-  const fresh = seed(today);
-  saveDb(fresh);
-  return fresh;
+  return null;
 }
 
-export function saveDb(db: Db): void {
-  if (typeof window === "undefined") return;
-  try {
-    vault.setItem(STORAGE_KEY, JSON.stringify(db));
-  } catch {
-    // Storage full or blocked: the visit stays on screen for this session.
-  }
-}
-
-export function resetDb(today: string): Db {
-  const fresh = seed(today);
-  saveDb(fresh);
-  return fresh;
+export async function saveDb(db: Db): Promise<void> {
+  await vault.commit(STORAGE_KEY, JSON.stringify(db));
 }
 
 /** Add a saved visit, and the woman herself if she was not in the register. */

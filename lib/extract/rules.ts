@@ -60,7 +60,7 @@ const SYMPTOMS: SymptomDef[] = [
     single: wordSet("headache", "sirdard", "sardard", "सिरदर्द", "सरदर्द", "हेडेक"),
     pair: [wordSet("sir", "sar", "head", "सिर", "सर"), PAIN],
   },
-  { code: "blurred_vision", single: wordSet("dhundhla", "dhundla", "dhundhlapan", "blurred", "blur", "धुंधला", "धुंधलापन") },
+  { code: "blurred_vision", single: wordSet("dhundhla", "dhundla", "dhundhlapan", "blurred", "blur", "blurry", "blurriness", "dhundhli", "धुंधला", "धुंधली", "धुंधलापन") },
   { code: "bleeding", single: wordSet("bleeding", "khoon", "khun", "raktasrav", "ब्लीडिंग", "खून", "रक्तस्राव") },
   { code: "fever", single: wordSet("bukhar", "bukhaar", "fever", "बुखार", "फीवर") },
   { code: "dizziness", single: wordSet("chakkar", "chakar", "dizzy", "dizziness", "चक्कर") },
@@ -339,9 +339,14 @@ const nameKey = (w: string) => (/^[a-z]+$/.test(w) ? w.replace(/([tdbpkgcjs])h/g
  * Every woman in her register the spoken name could mean, best matches first.
  * A full name beats a first name, which beats a match by sound across scripts.
  */
+const CASE_ENDING = /^([\u0900-\u097F]{3,}?)(च्या|चा|ची|चे|चं|ला|ने|ना|कडे|शी)$/;
+/** Words after her first name that are not a surname. */
+const NOT_SURNAME = wordSet("ji", "didi", "bhabhi", "bai", "tai", "behen", "जी", "दीदी", "भाभी", "बाई", "ताई", "बहन");
+
 export function matchPatients(text: string, patients: Patient[]): { patient: Patient; conf: number }[] {
   const toks = tokenize(text);
-  const sq = toks.map((t) => nameKey(t.sq));
+  // "सुनीताचा", "सुनीताला": a Marathi case ending fused onto her name.
+  const sq = toks.map((t) => nameKey(t.sq.replace(CASE_ENDING, "$1")));
   const contains = (name: string[], words: string[]) =>
     name.length > 0 && words.some((_, i) => name.every((w, j) => words[i + j] === w));
 
@@ -539,7 +544,15 @@ export function extractRules(text: string, ctx: RuleContext): Extraction {
     ex.confidence.ifa = 0.9;
   }
 
-  const hits = matchPatients(text, ctx.patients);
+  let hits = matchPatients(text, ctx.patients);
+  // "Sunita Patil, 6th month…" with only Sunita Devi in the register: a new
+  // woman who shares a first name, not one of the Sunitas.
+  if (hits.length && hits.every((h) => h.conf <= 0.8) && !ctx.hint && hasAnyField(ex) && !isQuestion(text)) {
+    const lead = leadingName(toks, false)?.split(/\s+/).map(key) ?? [];
+    const surname = lead[1];
+    const isTheirs = (p: Patient) => [...p.name.split(/\s+/), ...p.nameEn.split(/\s+/)].map(key).map(nameKey).includes(nameKey(surname));
+    if (lead.length >= 2 && lead.length <= 3 && !isOtherIndic(surname) && !NOT_SURNAME.has(surname) && !hits.some((h) => isTheirs(h.patient))) hits = [];
+  }
   const known = hits.length === 1 ? hits[0] : null;
   if (hits.length > 1) {
     // "Sunita" with two Sunitas in the register: the conversation asks which.

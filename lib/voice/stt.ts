@@ -320,7 +320,7 @@ function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
     let res: Response;
     const sentAt = performance.now();
     try {
-      res = await fetch("/api/transcribe", { method: "POST", body: form });
+      res = await fetch("/api/transcribe", { method: "POST", body: form, signal: AbortSignal.timeout(15000) });
     } catch {
       throw new SttError("network");
     }

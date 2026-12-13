@@ -80,3 +80,18 @@ describe("the PIN lock on her records", () => {
     expect(vb.getItem("boldidi.v3")).toBe("REGISTER");
   });
 });
+
+it.each([true,false])("keeps the last good register after quota failure (PIN %s)",async pin=>{
+  const s=memory();
+  const v=new Vault(()=>s);
+  if(pin) await v.setPin("1234");
+  await v.commit("boldidi.v3","good");
+  const write=s.setItem;
+  s.setItem=()=>{throw new Error("quota")};
+  await expect(v.commit("boldidi.v3","lost")).rejects.toThrow("quota");
+  expect(v.getItem("boldidi.v3")).toBe("good");
+  s.setItem=write;
+  await v.commit("boldidi.v3","retry");
+  if(pin) { await v.lock(); await v.unlock("1234"); }
+  expect(v.getItem("boldidi.v3")).toBe("retry");
+});

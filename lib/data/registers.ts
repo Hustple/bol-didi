@@ -1,3 +1,5 @@
+import { newbornSchedule } from "./newborn";
+import type { Attempt } from "./store";
 import { addDays, daysBetween } from "../extract/dates";
 import { wordSet } from "../extract/normalize";
 import { tokenize } from "../extract/numbers";
@@ -16,15 +18,22 @@ export interface DueRow {
   /** Negative when overdue. */
   inDays?: number;
   lastVisit?: Visit;
+  attempt?: Attempt;
+  newbornDay?: number;
 }
 
 /** Who to see next, soonest first. */
-export function dueList(patients: Patient[], visits: Visit[], today: string): DueRow[] {
+export function dueList(patients: Patient[], visits: Visit[], today: string, attempts: Attempt[] = []): DueRow[] {
   const rows = patients.map((patient) => {
     const mine = visits.filter((v) => v.patientId === patient.id).sort((a, b) => b.createdAt - a.createdAt);
     const lastVisit = mine[0];
-    const due = lastVisit?.nextVisit ?? (lastVisit ? undefined : patient.nextDue);
-    return { patient, due, lastVisit, inDays: due ? daysBetween(today, due) : undefined };
+    const newborn = patient.newborn;
+    const milestone = newborn && newbornSchedule(newborn).find(item=>!item.done);
+    const lastActivity = newborn ? newborn.completed.at(-1)?.at ?? newborn.recordedAt : lastVisit?.createdAt ?? 0;
+    const attempt = attempts.filter(a => a.patientId === patient.id && a.at > lastActivity && a.revisit)
+      .sort((a,b) => b.at - a.at)[0];
+    const due = newborn ? milestone?.date : attempt?.revisit ?? (lastVisit ? lastVisit.nextVisit : patient.nextDue);
+    return { patient, attempt, newbornDay:milestone?.day, due, lastVisit, inDays: due ? daysBetween(today, due) : undefined };
   });
   return rows.sort((a, b) => (a.inDays ?? 9999) - (b.inDays ?? 9999));
 }
@@ -68,14 +77,19 @@ const DAY = wordSet("day", "din", "दिन");
 /** "How many are due today?" is about the due list, not about visits recorded. */
 const DUE_WORDS = wordSet("due", "baaki", "baki", "jaana", "jana", "pending", "बाकी", "जाना");
 /** "Who is high risk?", "Kitne referral baaki hain?" */
-const RISK_WORDS = wordSet("risk", "risky", "khatra", "khatre", "danger", "referral", "referrals", "refer", "referred", "रेफर", "रेफरल", "खतरा", "खतरे");
+const RISK_WORDS = wordSet("risk", "risky", "khatra", "khatre", "danger", "referral", "referrals", "refer", "referred", "रेफर", "रेफरल", "खतरा", "खतरे", "धोका", "धोक्यात", "धोकादायक");
 const AFTER = wordSet("after", "baad", "बाद");
 
 /**
  * Answer a spoken question from the saved visits: "Kal kiske ghar jaana hai?"
  * Handles whose home is due on a given day and how many visits are recorded.
  */
-export function answerQuestion(text: string, ctx: { today: string; patients: Patient[]; visits: Visit[] }): Line {
+/** "Who is high risk?", "kitne referral baaki hain?" */
+export function isRiskQuestion(text: string): boolean {
+  return tokenize(text).some((t) => RISK_WORDS.has(t.sq));
+}
+
+export function answerQuestion(text: string, ctx: { today: string; patients: Patient[]; attempts?: Attempt[]; visits: Visit[] }): Line {
   const sq = tokenize(text).map((t) => t.sq);
   const aboutToday = sq.some((w) => TODAY_WORDS.has(w));
   // "parson", or the English "day after tomorrow"
@@ -95,7 +109,7 @@ export function answerQuestion(text: string, ctx: { today: string; patients: Pat
   const offset = aboutDayAfter ? 2 : aboutToday ? 0 : 1;
   const day = addDays(ctx.today, offset);
   const label = (p: Pack) => [p.dayWord.today, p.dayWord.tomorrow, p.dayWord.dayAfter][offset];
-  const due = dueList(ctx.patients, ctx.visits, ctx.today).filter((r) => r.due === day);
+  const due = dueList(ctx.patients, ctx.visits, ctx.today, ctx.attempts).filter((r) => r.due === day);
 
   if (!due.length) return { text: each((p) => p.dueNone(label(p))) };
   return { text: each((p, l) => p.dueSome(label(p), due.map((r) => personName(l, r.patient)))) };
@@ -115,10 +129,10 @@ export function isBriefing(text: string): boolean {
 
 /**
  * Her morning briefing, spoken: whose home is due today, who is overdue, and
- * who was referred at her last visit, so she checks the woman actually went.
+ * who still has an open referral, so she checks the woman actually went.
  */
-export function briefing(ctx: { today: string; patients: Patient[]; visits: Visit[]; checkins?: Checkin[] }): Line {
-  const rows = dueList(ctx.patients, ctx.visits, ctx.today);
+export function briefing(ctx: { today: string; patients: Patient[]; attempts?: Attempt[]; visits: Visit[]; checkins?: Checkin[] }): Line {
+  const rows = dueList(ctx.patients, ctx.visits, ctx.today, ctx.attempts);
   // A woman whose phone check-in reported a danger sign comes before everything else.
   const flags = flaggedCheckins(ctx.checkins ?? [], ctx.visits, ctx.today)
     .map((f) => ({ ...f, patient: ctx.patients.find((p) => p.id === f.checkin.patientId) }))
@@ -128,14 +142,16 @@ export function briefing(ctx: { today: string; patients: Patient[]; visits: Visi
   const referred = openReferrals(ctx);
   return {
     text: each((p, l) => {
-      const names = (list: DueRow[]) => list.map((r) => personName(l, r.patient));
+      const names = (list: DueRow[]) => list.map((r) => personName(l, r.patient)+(r.newbornDay ? " HBNC "+r.newbornDay : ""));
       const parts = flags.map((f) => {
         const said = f.checkin.said.map((c) => p.symptom[c]).join(", ");
         return f.level === "call" ? p.checkinCall(personName(l, f.patient), said) : p.checkinSee(personName(l, f.patient), said);
       });
+      if (referred.length) parts.push(p.checkReferred(names(referred)));
       parts.push(due.length ? p.dueSome(p.dayWord.today, names(due)) : p.dueNone(p.dayWord.today));
       if (overdue.length) parts.push(p.overdue(names(overdue)));
-      if (referred.length) parts.push(p.checkReferred(names(referred)));
+      const incomplete = ctx.visits.filter(v => v.pendingFields.length).length;
+      if (incomplete) parts.push(p.ui.reportIncomplete + " " + incomplete);
       return parts.join(" ");
     }),
   };

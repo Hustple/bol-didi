@@ -100,13 +100,13 @@ function DueList({ db, today, lang, voiceLang, flags, find }: Pick<Props, "db" |
     const f = flagOf.get(id);
     return f ? (f.level === "call" ? 0 : 1) : 2;
   };
-  const rows = dueList(db.patients, db.visits, today)
+  const rows = dueList(db.patients, db.visits, today, db.attempts)
     .filter((r) => matches(r.patient, find))
     .map((r, i) => ({ ...r, i }))
     .sort((a, b) => rank(a.patient.id) - rank(b.patient.id) || a.i - b.i);
   return (
     <ul className="due">
-      {rows.map(({ patient, due, inDays }) => {
+      {rows.map(({ patient, due, inDays, newbornDay }) => {
         const w = when(p, lang, inDays, due);
         const flag = flagOf.get(patient.id);
         const village = lang === "hi" || lang === "mr" ? patient.village : (patient.villageEn ?? patient.village);
@@ -115,7 +115,7 @@ function DueList({ db, today, lang, voiceLang, flags, find }: Pick<Props, "db" |
             <span className="due-who">
               <span className="due-name">{personName(lang, patient)}</span>
               <span className="due-meta">
-                {[village, patient.month ? p.monthOf(patient.month) : ""].filter(Boolean).join(", ")}
+                {[village, patient.newborn ? (newbornDay ? "HBNC "+newbornDay : "HBNC ✓") : patient.month ? p.monthOf(patient.month) : ""].filter(Boolean).join(", ")}
               </span>
               {flag && (
                 <span className="tag tag-checkin" data-level={flag.level}>

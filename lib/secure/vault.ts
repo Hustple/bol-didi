@@ -27,7 +27,11 @@ interface Sealed {
 
 const isProtected = (k: string) => (PROTECTED as readonly string[]).includes(k);
 
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+function b64(bytes: Uint8Array) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+}
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 async function deriveKey(pin: string, salt: Uint8Array): Promise<CryptoKey> {
@@ -75,7 +79,7 @@ export class Vault {
   private writing: Promise<void> = Promise.resolve();
 
   constructor(private store: () => KeyValue | null) {
-    this.refresh();
+    try { this.refresh(); } catch { /* The gate reports unavailable storage. */ }
   }
 
   /** Re-read whether a PIN is set (another tab may have changed it). */
@@ -122,16 +126,31 @@ export class Vault {
     const key = this.key;
     const salt = this.salt;
     if (!key || !salt) return;
-    const plain = JSON.stringify(Object.fromEntries(this.cache));
-    // Writes are chained so an older one never lands after a newer one.
-    this.writing = this.writing.then(async () => {
-      const sealed = await seal(key, salt, plain);
-      try {
-        this.store()?.setItem(VAULT_KEY, JSON.stringify(sealed));
-      } catch {
-        // Storage full: the last good copy stays.
-      }
+    // Snapshot at execution time so later queued writes cannot undo a committed register.
+    this.writing = this.writing.catch(() => {}).then(async () => {
+      const sealed = await seal(key, salt, JSON.stringify(Object.fromEntries(this.cache)));
+      const store = this.store();
+      if (!store) throw new Error("Storage unavailable");
+      store.setItem(VAULT_KEY, JSON.stringify(sealed));
     });
+    // Background writes are best effort. flush() still observes the failure.
+    void this.writing.catch(() => {});
+  }
+
+  /** Publish a register change to the cache only after the disk write succeeds. */
+  async commit(k: string, value: string): Promise<void> {
+    const store = this.store();
+    if (!store || this.mode === "locked") throw new Error("Storage unavailable");
+    if (this.mode === "plain") return store.setItem(k, value);
+    const key = this.key!, salt = this.salt!;
+    const write = this.writing.catch(() => {}).then(async () => {
+      const plain = JSON.stringify({ ...Object.fromEntries(this.cache), [k]: value });
+      const sealed = await seal(key, salt, plain);
+      store.setItem(VAULT_KEY, JSON.stringify(sealed));
+      this.cache.set(k, value);
+    });
+    this.writing = write.catch(() => {});
+    return write;
   }
 
   /** Wait until every write so far is stored. */
@@ -187,7 +206,7 @@ export class Vault {
   /** Set or change the PIN. Plain records are moved into the vault and removed from plain storage. */
   async setPin(pin: string): Promise<void> {
     const s = this.store();
-    if (!s || this.mode === "locked") return;
+    if (!s || this.mode === "locked") throw new Error("Storage unavailable");
     if (this.mode === "plain") {
       this.cache = new Map();
       for (const k of PROTECTED) {
@@ -195,11 +214,13 @@ export class Vault {
         if (v !== null) this.cache.set(k, v);
       }
     }
-    this.salt = crypto.getRandomValues(new Uint8Array(16));
-    this.key = await deriveKey(pin, this.salt);
+    const previous = { mode: this.mode, key: this.key, salt: this.salt };
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    this.key = await deriveKey(pin, salt);
+    this.salt = salt;
     this.mode = "open";
     this.persist();
-    await this.flush();
+    try { await this.flush(); } catch (error) { Object.assign(this, previous); throw error; }
     for (const k of PROTECTED) s.removeItem(k);
   }
 
@@ -219,7 +240,7 @@ export class Vault {
   /** Close: the key and the records leave memory. */
   async lock(): Promise<void> {
     if (this.mode !== "open") return;
-    await this.flush();
+    await this.flush().catch(() => {});
     this.cache = new Map();
     this.key = null;
     this.salt = null;

@@ -241,3 +241,56 @@ describe("two women's visits never mix", () => {
     expect(h.state().draft!.values).toMatchObject({ patientId: "p3", month: 5, bp: { sys: 110, dia: 70 } });
   });
 });
+
+describe("off-script on the live app, before the finale", () => {
+  const run = (lines: string[]) => {
+    const h = harness();
+    const outs = lines.map((l) => h.say(l));
+    return { h, last: en(outs[outs.length - 1]) };
+  };
+
+  it("leaves 'which Sunita?' when she moves on to someone or something else", () => {
+    expect(run(["सुनीता का पिछला बीपी क्या था", "पूजा अस्पताल नहीं गई, गाड़ी नहीं मिली"]).last).not.toMatch(/Which Sunita/);
+    expect(run(["Sunita ka pichla BP kya tha", "Pooja ka BP kya tha"]).last).toMatch(/^Pooja Yadav.*142 over 92/);
+    const visit = run(["Sunita ka pichla BP kya tha", "Geeta Paswan, nauva mahina, BP 120 by 80"]);
+    expect(visit.h.state().phase).toBe("confirming");
+    expect(visit.h.state().draft!.values.name).toBe("गीता पासवान");
+    expect(run(["सुनीताचा मागचा बीपी किती होता", "कोण धोक्यात आहे"]).last).toMatch(/Pooja Yadav/);
+    expect(run(["Sunita ka pichla BP kya tha", "nahi"]).h.state().phase).toBe("idle");
+  });
+
+  it("still settles 'which Sunita?' by tola, and 'rehne do' is not Tola 2", () => {
+    expect(run(["Sunita ka pichla BP kya tha", "tola 2 wali"]).last).toMatch(/^Sunita Devi\. Tola 2/);
+    const kept = run(["Meena 5th month", "haan", "Sunita ka BP kya tha", "rehne do"]);
+    expect(kept.last).toMatch(/carrying on.*BP/);
+    expect(kept.h.state().draft!.values.name).toBe("Meena");
+  });
+
+  it("a new surname is a new woman; a title or no surname is still asked", () => {
+    expect(read("Sunita Patil, 6th month, BP 130 by 85").name).toBe("Sunita Patil");
+    expect(read("सुनीता पाटील, सहावा महिना, बीपी १३० बाय ८५").patientId).toBeUndefined();
+    expect(read("Sunita Devi, 6th month, BP 130 by 85").patientId).toBeDefined();
+    expect(read("Sunita ji ka BP 120 by 80, 6th month").nameChoices).toHaveLength(2);
+    expect(read("Sunita bhabhi, 6th month, BP 120 by 80").nameChoices).toHaveLength(2);
+  });
+
+  it("Marathi questions: who are you, her last BP, who is at risk", () => {
+    expect(run(["तू कोण आहेस"]).last).toMatch(/^I am Bol Didi/);
+    expect(run(["सुनीताचा मागचा बीपी किती होता"]).last).toMatch(/Which Sunita/);
+    expect(run(["पूजाचा मागचा बीपी किती होता"]).last).toMatch(/^Pooja Yadav.*142 over 92/);
+    expect(run(["कोण धोक्यात आहे"]).last).toMatch(/Pooja Yadav/);
+  });
+
+  it("greetings, blurry vision, 'rehne do' at the read-back and 'nayi visit'", () => {
+    expect(run(["hi didi how are you"]).last).toMatch(/^I am Bol Didi/);
+    expect(read("Anita BP 150 by 100, headache, blurry vision, 7 months").symptoms).toContain("blurred_vision");
+    expect(run(["मीना, पांचवा महीना", "रहने दो"]).h.state().phase).toBe("cancelling");
+    expect(run(["Meena 5th month", "haan", "नई विजिट"]).h.state().phase).toBe("cancelling");
+    expect(run(["नई विजिट"]).last).toMatch(/Say her name/);
+  });
+
+  it("an English referral update: 'did not go', 'no vehicle'", () => {
+    expect(run(["Pooja did not go to hospital, no vehicle"]).last).toMatch(/Pooja Yadav.*Transport unavailable.*Is that right/);
+    expect(run(["did Pooja go to hospital"]).last).not.toMatch(/Is that right/);
+  });
+});

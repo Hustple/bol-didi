@@ -150,7 +150,8 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
                     setError(t.pinMismatch);
                     return setPin("new");
                   }
-                  await vault.setPin(p);
+                  try { await vault.setPin(p); }
+                  catch { setError(lang==="hi"?"पिन सेव नहीं हुआ।":"PIN could not be saved."); setPin("new"); return; }
                   setHasPin(true);
                   setPin(null);
                   setNote(t.saved);
