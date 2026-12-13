@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GET, POST } from "../../app/api/observer/route";
 import { blank } from "./schema";
 vi.hoisted(() => {
-  for (const key of ["VERCEL","UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"]) vi.stubEnv(key,undefined);
+  for (const key of ["VERCEL","UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN","KV_REST_API_URL","KV_REST_API_TOKEN"]) vi.stubEnv(key,undefined);
 });
 const url = "http://localhost/api/observer";
 function post(action: string, data: object = {}, token = "") {
