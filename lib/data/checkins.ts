@@ -1,3 +1,4 @@
+import { appStorage } from "../observer/presentation";
 import { daysBetween } from "../extract/dates";
 import type { SymptomCode, Visit } from "../types";
 import { vault } from "../secure/vault";
@@ -81,19 +82,19 @@ function read(get: () => string | null): Checkin[] {
 export function loadCheckins(): Checkin[] {
   if (typeof window === "undefined") return [];
   const kept = read(() => vault.getItem(STORE));
-  const inbox = read(() => window.localStorage.getItem(INBOX));
+  const inbox = read(() => appStorage().getItem(INBOX));
   if (!inbox.length || vault.state === "locked") return kept;
   const all = [...kept, ...inbox].slice(-500);
   vault.setItem(STORE, JSON.stringify(all));
-  window.localStorage.removeItem(INBOX);
+  appStorage().removeItem(INBOX);
   return all;
 }
 
 /** The check-in's side: drop one answer in the inbox. */
 export function saveCheckin(c: Checkin): void {
   try {
-    const inbox = read(() => window.localStorage.getItem(INBOX));
-    window.localStorage.setItem(INBOX, JSON.stringify([...inbox, c].slice(-100)));
+    const inbox = read(() => appStorage().getItem(INBOX));
+    appStorage().setItem(INBOX, JSON.stringify([...inbox, c].slice(-100)));
   } catch {
     // Storage blocked: the answer is lost, and the page says nothing was sent.
   }

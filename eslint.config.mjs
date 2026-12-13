@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "public/ort/**", // Third-party runtime copied during the build.
   ]),
 ]);
 

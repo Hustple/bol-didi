@@ -10,6 +10,7 @@ import "@fontsource-variable/anek-telugu/wdth.css";
 import "@fontsource-variable/anek-kannada/wdth.css";
 import "@fontsource-variable/anek-malayalam/wdth.css";
 import "./globals.css";
+import "./worker.css";
 import { THEME_BOOT } from "@/lib/theme";
 
 export const metadata: Metadata = {

@@ -7,7 +7,8 @@ import { monthYear, PACKS, personName, shortDate, type Lang, type Pack } from "@
 import { LIMITS, needsReferral } from "@/lib/rules/alerts";
 import type { Visit } from "@/lib/types";
 import type { Flag } from "@/lib/data/checkins";
-import { SearchIcon, SendIcon } from "./icons";
+import { alertText, fieldValue } from "@/lib/flow/speech";
+import { ChevronIcon, SearchIcon, SendIcon } from "./icons";
 
 type Tab = "anc" | "due" | "month";
 
@@ -39,47 +40,40 @@ function isHighBp(v: Visit): boolean {
 function AncRegister({ db, newest, lang, find }: Pick<Props, "db" | "newest" | "lang"> & { find: string }) {
   const p = PACKS[lang];
   const visits = db.visits.filter((v) => matches(v, find)).sort((a, b) => b.createdAt - a.createdAt);
-  const later = <span className="later">{p.ui.pending}</span>;
+  if (!visits.length) return <p className="empty-records">{p.ui.tabAnc} · 0</p>;
   return (
-    <div className="table-scroll" tabIndex={0} aria-label={p.ui.tabAnc}>
-      <table className="register">
-        <thead>
-          <tr>
-            <th scope="col">{p.ui.colDate}</th>
-            <th scope="col">{p.field.name}</th>
-            <th scope="col">{p.field.month}</th>
-            <th scope="col">{p.field.bp}</th>
-            <th scope="col">{p.field.weight}</th>
-            <th scope="col">{p.field.symptoms}</th>
-            <th scope="col">{p.field.ifa}</th>
-            <th scope="col">{p.field.nextVisit}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {visits.map((v) => (
-            <tr key={v.id} data-new={v.id === newest || undefined}>
-              <td className="nowrap">{shortDate(v.date, lang)}</td>
-              <th scope="row">
-                <span className="reg-name">{personName(lang, v)}</span>
-                {needsReferral(v.alerts) &&
-                  (v.referralClosed ? (
-                    <span className="tag tag-done">{p.ui.referDone}</span>
-                  ) : (
-                    <span className="tag tag-refer">{p.ui.refer}</span>
-                  ))}
-              </th>
-              <td>{v.month !== undefined ? p.ordinal(v.month) : later}</td>
-              <td className="num" data-high={isHighBp(v) || undefined}>
-                {v.bp ? `${v.bp.sys}/${v.bp.dia}` : later}
-              </td>
-              <td className="num">{v.weight !== undefined ? p.kg(v.weight) : ""}</td>
-              <td className="wrap">{v.symptoms ? (v.symptoms.length ? v.symptoms.map((s) => p.symptom[s]).join(", ") : p.noSymptoms) : ""}</td>
-              <td>{v.ifa === undefined ? "" : v.ifa ? p.ui.yes : p.ui.no}</td>
-              <td className="nowrap">{v.nextVisit ? shortDate(v.nextVisit, lang) : later}</td>
-            </tr>
+    <div className="records">
+      {visits.map((v) => (
+        <details key={v.id} data-new={v.id === newest || undefined}>
+          <summary>
+            <strong>{personName(lang, v)}</strong>
+            <span>{shortDate(v.date, lang)}</span>
+            <ChevronIcon />
+            <span data-high={isHighBp(v) || undefined}>
+              {p.field.bp} {fieldValue("bp", v)?.[lang] ?? p.ui.pending}
+            </span>
+            {needsReferral(v.alerts) && (
+              <span className={v.referralClosed ? "tag tag-done" : "tag tag-refer"}>
+                {v.referralClosed ? p.ui.referDone : p.ui.refer}
+              </span>
+            )}
+            {!!v.pendingFields.length && <span className="tag tag-later">{p.ui.pending}</span>}
+          </summary>
+          <dl>
+            {(["month", "weight", "symptoms", "ifa", "nextVisit"] as const).map((k) => (
+              <div key={k}>
+                <dt>{p.field[k]}</dt>
+                <dd>{fieldValue(k, v)?.[lang] ?? (v.pendingFields.includes(k) ? p.ui.pending : p.ui.emptyField)}</dd>
+              </div>
+            ))}
+          </dl>
+          {v.alerts.map((a) => (
+            <p className="record-alert" key={a.code}>
+              {alertText(a)[lang]}
+            </p>
           ))}
-        </tbody>
-      </table>
+        </details>
+      ))}
     </div>
   );
 }
@@ -92,7 +86,14 @@ function when(p: Pack, lang: Lang, inDays: number | undefined, due: string | und
   return { text: shortDate(due, lang), tone: "none" };
 }
 
-function DueList({ db, today, lang, voiceLang, flags, find }: Pick<Props, "db" | "today" | "lang" | "voiceLang" | "flags"> & { find: string }) {
+function DueList({
+  db,
+  today,
+  lang,
+  voiceLang,
+  flags,
+  find,
+}: Pick<Props, "db" | "today" | "lang" | "voiceLang" | "flags"> & { find: string }) {
   const p = PACKS[lang];
   const flagOf = new Map(flags.map((f) => [f.checkin.patientId, f]));
   // A woman whose check-in reported a danger sign goes to the top, call-now first.
@@ -106,6 +107,7 @@ function DueList({ db, today, lang, voiceLang, flags, find }: Pick<Props, "db" |
     .sort((a, b) => rank(a.patient.id) - rank(b.patient.id) || a.i - b.i);
   return (
     <ul className="due">
+      {!rows.length && <li>{p.ui.tabDue} · 0</li>}
       {rows.map(({ patient, due, inDays, newbornDay }) => {
         const w = when(p, lang, inDays, due);
         const flag = flagOf.get(patient.id);
@@ -115,14 +117,30 @@ function DueList({ db, today, lang, voiceLang, flags, find }: Pick<Props, "db" |
             <span className="due-who">
               <span className="due-name">{personName(lang, patient)}</span>
               <span className="due-meta">
-                {[village, patient.newborn ? (newbornDay ? "HBNC "+newbornDay : "HBNC ✓") : patient.month ? p.monthOf(patient.month) : ""].filter(Boolean).join(", ")}
+                {[
+                  village,
+                  patient.newborn
+                    ? newbornDay
+                      ? "HBNC " + newbornDay
+                      : "HBNC ✓"
+                    : patient.month
+                      ? p.monthOf(patient.month)
+                      : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
               {flag && (
                 <span className="tag tag-checkin" data-level={flag.level}>
                   {p.ui.checkinTag(flag.checkin.said.map((s) => p.symptom[s]).join(", "))}
                 </span>
               )}
-              <a className="due-checkin" href={`/checkin?p=${patient.id}&lang=${voiceLang}&n=${encodeURIComponent(personName(voiceLang, patient))}`} target="_blank" rel="noopener">
+              <a
+                className="due-checkin"
+                href={`/checkin?p=${patient.id}&lang=${voiceLang}&n=${encodeURIComponent(personName(voiceLang, patient))}`}
+                target="_blank"
+                rel="noopener"
+              >
                 {p.ui.checkinLink}
               </a>
             </span>
@@ -183,7 +201,11 @@ export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, o
         <button type="button" className="export-btn" onClick={onExport}>
           <SendIcon size={18} />
           <span>{t.exportOpen}</span>
-          {unsent > 0 && <span className="export-count" aria-label={t.unsent(unsent)}>{unsent}</span>}
+          {unsent > 0 && (
+            <span className="export-count" aria-label={t.unsent(unsent)}>
+              {unsent}
+            </span>
+          )}
         </button>
       </div>
       <div className="tabs" role="tablist" aria-label={t.registersTitle}>
@@ -195,7 +217,10 @@ export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, o
             id={`tab-${x.id}`}
             aria-selected={tab === x.id}
             aria-controls="register-panel"
-            onClick={() => setTab(x.id)}
+            onClick={(e) => {
+              setTab(x.id);
+              e.currentTarget.closest(".register-access")?.scrollIntoView({ block: "start" });
+            }}
           >
             {x.label}
           </button>
@@ -204,7 +229,13 @@ export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, o
       {tab !== "month" && db.patients.length > 4 && (
         <label className="find">
           <SearchIcon />
-          <input type="search" value={find} placeholder={t.searchName} aria-label={t.searchName} onChange={(e) => setFind(e.target.value)} />
+          <input
+            type="search"
+            value={find}
+            placeholder={t.searchName}
+            aria-label={t.searchName}
+            onChange={(e) => setFind(e.target.value)}
+          />
         </label>
       )}
       <div className="tab-panel" role="tabpanel" id="register-panel" aria-labelledby={`tab-${tab}`}>

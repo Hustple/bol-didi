@@ -97,6 +97,7 @@ export async function POST(request: Request) {
 
   const client = new Anthropic({ apiKey: c.anthropicKey, timeout: 15_000, maxRetries: 1 });
   try {
+    const started = performance.now();
     const message = await client.beta.messages.parse({
       model: c.anthropicModel,
       max_tokens: 16000,
@@ -125,7 +126,7 @@ export async function POST(request: Request) {
     // Real token counts per turn, for the cost-per-visit estimate.
     const u = message.usage;
     console.info("[bol-didi] extract usage", {
-      model: message.model,
+      model: message.model, processingMs: Math.round(performance.now()-started),
       input: u.input_tokens,
       cacheRead: u.cache_read_input_tokens ?? 0,
       cacheWrite: u.cache_creation_input_tokens ?? 0,
@@ -165,7 +166,7 @@ export async function POST(request: Request) {
       extraction.nextVisit = r.next_visit_date;
       extraction.confidence.nextVisit = r.confidence.next_visit;
     }
-    return Response.json({ intent: r.intent as Intent, extraction, model: message.model });
+    return Response.json({ intent: r.intent as Intent, extraction, model: message.model, processingMs: Math.round(performance.now()-started) });
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) {
       return Response.json({ error: "bad_key", message: "Anthropic key was rejected" }, { status: 502 });

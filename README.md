@@ -8,7 +8,7 @@ Built for the Wispr Flow x Scaler "Build for Bharat" hackathon, Round 2. Theme: 
 
 **Live:** <https://bol-didi.vercel.app>. Open it in Chrome. It runs in hosted voice mode (ElevenLabs and Claude); the Docker build below runs without keys.
 
-![Bol Didi after a visit is spoken: the visit card filled in, a red referral alert for high BP with swelling, and the visit in the ANC register](docs/screenshot.png)
+![Bol Didi on the left and the read-only visit observer on the right](docs/demo-view.png)
 
 ## Run it
 
@@ -21,6 +21,10 @@ Then open <http://localhost:3000> in **Chrome**.
 It starts with no `.env` file and no API keys. Without them it runs in browser voice mode and the whole flow still works. The first build takes a few minutes.
 
 > **Keys are recommended.** Browser voice mode is a fallback. It understands the other languages through a fixed word list, and it can only speak a language the device has a voice for. With `ANTHROPIC_API_KEY` and `ELEVENLABS_API_KEY` set, free speech in all ten languages is transcribed and understood far more reliably, and every reply is spoken in a natural voice. That is the experience the app is built for. See [Two voice modes](#two-voice-modes) to set them up.
+
+## Show a live visit
+
+Open [the one-laptop demo](http://localhost:3000/demo) for an isolated sample register, or pair the worker's **Share live** code with [the observer](http://localhost:3000/observer). Use fictional data only. See the [rehearsal and hosting guide](docs/observer.md) for a Hinglish script and Vercel storage setup.
 
 ## Try the daily worklist
 
@@ -43,7 +47,7 @@ For the routine newborn scheduling demo, say “गीता पासवान 
 
 ## Try it in one minute
 
-1. The screen is in English. The pill at the top right changes the **app language**: everything on screen switches to that one language. The **Speak in** button beside the mic changes only the language you speak and hear, so the screen can stay in English while you speak Hindi or Tamil.
+1. Choose your language on first use. The language button at the top changes the screen and voice together. The **Speaking language** option inside that picker changes only the language you speak and hear, so the screen can stay in English while you speak Hindi or Tamil.
 2. Hold the yellow mic button and say a visit:
    *"Sunita Devi, seventh month, BP 150 over 95, swelling in her feet, not taking iron tablets."*
    In Hindi: *"सुनीता देवी, सातवां महीना, बीपी 150 बटा 95, पैरों में सूजन, आयरन की गोली नहीं ले रही।"*
@@ -53,9 +57,9 @@ For the routine newborn scheduling demo, say “गीता पासवान 
 6. Say *"yes"* again. The app speaks the referral warning and files the visit. It now shows in the ANC register, the due list and the monthly report.
 7. Ask it a question: *"Whose home do I have to visit tomorrow?"*
 
-**No mic?** The "Try without a mic" panel has sample lines for every step, in the speaking language you chose. Tapping one sends it through exactly the same pipeline as speech. You can also type a line below them.
+**No mic?** Tap **Type** beside the microphone. In sample mode, **See examples** offers phrases for each step. Use the on-screen answers for confirmations and corrections.
 
-A quick tap on the mic also works: it listens until you stop talking. After the app asks something, the mic opens by itself for six seconds.
+A quick tap on the mic also works: it listens until you stop talking. After a spoken turn, the mic can reopen for six seconds. Tapping and typing leave it off.
 
 ## Two voice modes
 
@@ -66,7 +70,7 @@ A quick tap on the mic also works: it listens until you stop talking. After the 
 | Speaking | The browser's voice for the language, if the device has one; otherwise the reply is shown as text | ElevenLabs (Flash for English, Hindi and Tamil; Eleven v3 for the others) |
 | Alerts | Fixed thresholds in code | The same fixed thresholds |
 
-The chip above the conversation and the "How this is running" panel always say which mode is active, and name any key that is not set.
+The worker sees the listening and speaking states. Processing timings and fallback events are visible in the paired sample observer.
 
 To switch on hosted voice, copy `.env.example` to `.env`, fill in the keys and restart:
 

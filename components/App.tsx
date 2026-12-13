@@ -1,10 +1,15 @@
 "use client";
 
+import { appStorage, presenting } from "@/lib/observer/presentation";
+
+import { WorkerFeed } from "@/lib/observer/worker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, PlayIcon, SendIcon, SpeakerIcon, PersonIcon, SpeakerOffIcon, StopIcon } from "./icons";
 import { LanguageSheet, TEXT_SIZES, type SheetMode } from "./LanguageSheet";
 import { applyTheme, isTheme, type Theme } from "@/lib/theme";
 import { vault } from "@/lib/secure/vault";
+import { WorkerWelcome } from "./WorkerWelcome";
+import { workerWords } from "@/lib/i18n/worker";
 import { Worklist } from "./Worklist";
 import { applyChange, words } from "@/lib/data/work";
 import { Registers } from "./Registers";
@@ -15,7 +20,7 @@ import type { Profile } from "@/lib/profile";
 import { Wellbeing } from "./Wellbeing";
 import { CHECKIN_STORE, flaggedCheckins, loadCheckins, type Checkin } from "@/lib/data/checkins";
 import { unsentCount } from "@/lib/data/export";
-import { applyLearned, learnedThisWeek, learnFromTurn, loadLearned, markUsed, mergeLearned, saveLearned, type LearnedWord, type Missed } from "@/lib/learn/words";
+import { applyLearned, learnFromTurn, loadLearned, markUsed, mergeLearned, saveLearned, type LearnedWord, type Missed } from "@/lib/learn/words";
 import { VisitCard } from "./VisitCard";
 import { addVisit, closeReferral, loadDb, seed, saveDb, type Db } from "@/lib/data/store";
 import { todayIso } from "@/lib/extract/dates";
@@ -25,7 +30,7 @@ import { isRepeat } from "@/lib/flow/commands";
 import { initialState, step, type FlowState } from "@/lib/flow/machine";
 import { alertText, fieldSpoken, placeName } from "@/lib/flow/speech";
 import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/lib/i18n";
-import type { FieldKey, Heard, Line, Patient, Visit } from "@/lib/types";
+import type { FieldKey, Line, Patient, Visit } from "@/lib/types";
 import { browserSttSupported, hostedSttSupported, listen, SttError, type ListenSession, type SttMode, type SttProblem } from "@/lib/voice/stt";
 import { playCue, unlockCues } from "@/lib/voice/cues";
 import { loadWhisper, whisperDownloaded, whisperSupported } from "@/lib/voice/whisper";
@@ -43,7 +48,6 @@ interface Boot {
   today: string;
   caps: Caps;
   browserStt: boolean;
-  voices: Set<Lang>;
 }
 
 interface Sample {
@@ -51,17 +55,6 @@ interface Sample {
   text: string;
   /** What tapping it does, in the screen's language. */
   label: string;
-}
-
-/** How long each step of the last turn took, in ms. */
-interface TurnTiming {
-  /** Upload and transcription. Hosted listening only. */
-  stt?: number;
-  /** Rule parser, plus Claude when it was asked. */
-  understand: number;
-  /** From the reply being ready to its first sound, including fetching hosted audio. */
-  speak?: number;
-  source: Heard["source"];
 }
 
 const NO_CAPS: Caps = { stt: false, tts: false, llm: false };
@@ -87,7 +80,7 @@ const WELLBEING_DAYS = 7;
 
 function loadSettings(): Settings {
   try {
-    return JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "{}") as Settings;
+    return JSON.parse(appStorage().getItem(SETTINGS_KEY) ?? "{}") as Settings;
   } catch {
     return {};
   }
@@ -95,7 +88,7 @@ function loadSettings(): Settings {
 
 function saveSetting(change: Settings): void {
   try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...loadSettings(), ...change }));
+    appStorage().setItem(SETTINGS_KEY, JSON.stringify({ ...loadSettings(), ...change }));
   } catch {
     // Storage blocked: the setting lasts for this session only.
   }
@@ -207,6 +200,7 @@ function bigAnswers(flow: FlowState, voice: Pack, ui: Pack["ui"], patients: Pati
   const s = voice.samples;
   if (flow.work?.kind === "confirm") return [{text:s.yes,label:ui.yes},{text:"cancel",label:ui.no}];
   if (flow.work?.kind === "fill") return [{text:"cancel",label:ui.close}];
+  if (flow.phase==="cancelling") return [{text:s.no,label:ui.tryKeep},{text:s.yes,label:ui.tryDiscard}];
   if (flow.retries < 1 && !flow.work && flow.phase !== "confirming" && flow.phase !== "choosing" && flow.phase !== "asking") return [];
   if (flow.phase === "confirming") {
     return [
@@ -222,6 +216,10 @@ function bigAnswers(flow: FlowState, voice: Pack, ui: Pack["ui"], patients: Pati
   }
   if (flow.phase === "asking" && flow.pending) {
     const later = { text: s.dontKnow, label: ui.later };
+    if (flow.pending === "nextVisit") {
+      const days = PACKS[uiLang].dayWord;
+      return [{text:"tomorrow",label:days.tomorrow},{text:"parson",label:days.dayAfter},later];
+    }
     if (flow.pending === "month") {
       return [...Array.from({ length: 9 }, (_, i) => ({ text: String(i + 1), label: String(i + 1) })), later];
     }
@@ -264,6 +262,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const [failed,setFailed] = useState<{text:string} | {demo:boolean} | null>(null);
   const [preview,setPreview] = useState(false);
   const writing = useRef(false);
+  const [feed] = useState(() => new WorkerFeed());
+  const [pairing, setPairing] = useState("");
   const [db, setDb] = useState<Db | null>(null);
   const [flow, setFlow] = useState<FlowState>(initialState);
   const [ui, setUi] = useState<Ui>("idle");
@@ -273,11 +273,9 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const [problem, setProblem] = useState<SttProblem | null>(null);
   const [typed, setTyped] = useState("");
   const [lastSaved, setLastSaved] = useState<Visit | null>(null);
-  const [hostedSttDown, setHostedSttDown] = useState(false);
   const [uiLang, setUiLang] = useState<Lang>("en");
   const [voiceLang, setVoiceLang] = useState<Lang>("en");
   const [sheet, setSheet] = useState<SheetMode | null>(null);
-  const [timing, setTiming] = useState<TurnTiming | null>(null);
   const [quiet, setQuiet] = useState(false);
   const [textSize, setTextSize] = useState<number>(1);
   const [theme, setTheme] = useState<Theme>("auto");
@@ -292,8 +290,10 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const [sheetPage, setSheetPage] = useState(false);
   const [wellbeing, setWellbeing] = useState<Settings["wellbeing"]>({});
   const [resumed, setResumed] = useState(false);
-  /** "Try without a mic" and the typing box: open on a wide screen, folded away on a phone. */
-  const [tryOpen, setTryOpen] = useState(false);
+  const entryRef = useRef<HTMLDialogElement>(null);
+  const [editBp,setEditBp] = useState(false);
+  const [bpText,setBpText] = useState("");
+  const [entryOpen, setEntryOpen] = useState(false);
   const quietRef = useRef(false);
 
   const flowRef = useRef(flow);
@@ -311,9 +311,25 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const dockRef = useRef<HTMLElement>(null);
   /** Transcription time of the utterance being handled, set by the hosted recogniser. */
   const sttMs = useRef<number | undefined>(undefined);
-  const onTranscribed = useCallback((ms: number) => {
+  const detection = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!db?.demo) return;
+    feed.status = setPairing;
+    feed.attach(voiceRef.current);
+    return () => feed.detach();
+  }, [db?.demo, feed]);
+  useEffect(() => {
+    const entry = entryRef.current;
+    if (entryOpen && entry && !entry.open) {
+      entry.showModal();
+      typeRef.current?.focus();
+    } else if (!entryOpen) entry?.close();
+  }, [entryOpen]);
+  const onTranscribed = useCallback((ms: number, detected?: string, processingMs?: number) => {
+    detection.current = detected;
+    feed.transcribed(processingMs);
     sttMs.current = ms;
-  }, []);
+  }, [feed]);
 
   const p = PACKS[uiLang];
   const t = p.ui;
@@ -323,16 +339,16 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     let alive = true;
     (async () => {
       const today = todayIso();
-      const [caps, voices] = await Promise.all([
-        fetch("/api/health",{signal:AbortSignal.timeout(5000)})
-          .then((r) => (r.ok ? (r.json() as Promise<Caps>) : NO_CAPS))
-          .catch(() => NO_CAPS),
-        browserVoices(),
-      ]);
+      // Open her register immediately even if the network or installed voices are slow.
+      await Promise.resolve();
       if (!alive) return;
+      void browserVoices();
+      const capabilities = fetch("/api/health", {signal:AbortSignal.timeout(5000)})
+        .then((r) => (r.ok ? (r.json() as Promise<Caps>) : NO_CAPS))
+        .catch(() => NO_CAPS);
       // Her language choice, from the last visit to this page.
       try {
-        const saved = JSON.parse(window.localStorage.getItem(LANG_KEY) ?? "{}") as { ui?: unknown; voice?: unknown };
+        const saved = JSON.parse(appStorage().getItem(LANG_KEY) ?? (presenting() ? '{"ui":"hi","voice":"hi"}' : "{}")) as { ui?: unknown; voice?: unknown };
         if (isLang(saved.ui)) setUiLang(saved.ui);
         if (isLang(saved.voice)) {
           setVoiceLang(saved.voice);
@@ -351,7 +367,15 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       setSentAt(typeof settings.sentAt === "number" ? settings.sentAt : undefined);
       setWellbeing(settings.wellbeing ?? {});
       let loaded: Db | null;
-      try { loaded = loadDb(); }
+      try {
+        loaded = loadDb();
+        if (presenting() && !loaded?.demo) {
+          loaded = seed(today);
+          loaded.revision = newId();
+          await saveDb(loaded);
+          if (!alive) return;
+        }
+      }
       catch { setRecovery(true); return; }
       const words = loadLearned();
       learnedRef.current = words;
@@ -363,7 +387,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       const th = isTheme(settings.theme) ? settings.theme : "auto";
       setTheme(th);
       applyTheme(th);
-      setTryOpen(window.matchMedia("(min-width: 960px)").matches);
+
       // A visit cut off by a call or a closed tab comes back where it stopped.
       const kept = keptDraft(today);
       if (kept && loaded && kept.revision === loaded.revision) {
@@ -375,20 +399,25 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         // The browser would put her back where she was scrolled; the notice and the card are at the top.
         requestAnimationFrame(() => window.scrollTo(0, 0));
       }
-      const b: Boot = { today, caps, browserStt: browserSttSupported(), voices };
+      const b: Boot = { today, caps:NO_CAPS, browserStt: browserSttSupported() };
       bootRef.current = b;
       dbRef.current = loaded;
       // Hosted voice only with a network; offline the phone's own voice speaks.
-      speaker.current = createSpeaker(() => !!bootRef.current?.caps.tts && navigator.onLine);
+      speaker.current = createSpeaker(() => !!bootRef.current?.caps.tts && navigator.onLine, () => feed.failure("Hosted voice failed · using device fallback"));
       setBoot(b);
       setDb(loaded);
+      const caps = await capabilities;
+      if (alive && bootRef.current) {
+        bootRef.current = {...bootRef.current,caps};
+        setBoot(bootRef.current);
+      }
     })();
     return () => {
       alive = false;
       speaker.current?.cancel();
       session.current?.cancel();
     };
-  }, []);
+  }, [feed]);
 
   useEffect(() => {
     document.documentElement.lang = uiLang;
@@ -405,7 +434,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
   // Network comes and goes in the field; the app says so and works on.
   useEffect(() => {
-    const on = () => { setOnline(true); hostedDownRef.current=false; setHostedSttDown(false); };
+    const on = () => { setOnline(true); hostedDownRef.current=false; };
     const off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
@@ -504,22 +533,18 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
   const report = useCallback((err: unknown) => {
     const code = err instanceof SttError ? err.problem : "unsupported";
-    if (code === "provider") {
-      hostedDownRef.current = true;
-      setHostedSttDown(true);
-    }
-    {
-      // Preserve the draft and offer typing after any listening failure.
-      setTryOpen(true);
-      requestAnimationFrame(() => typeRef.current?.focus({ preventScroll: true }));
-    }
+    if (code === "provider") hostedDownRef.current = true;
+    // Keep any pending question visible in the typing fallback.
+    setEditBp(false);
+    setEntryOpen(true);
+    feed.failure("Voice input · " + code + " · typing available");
     setProblem(code);
     setUi("idle");
-  }, []);
+  }, [feed]);
 
   /** One turn of the conversation, and every hands-free reply that follows it. */
   const handle = useCallback(
-    async (first: string, mine: number, targetVisit?:string) => {
+    async (first: string, mine: number, targetVisit?:string, voice = false, actionLabel?:string) => {
       if (!bootRef.current) return;
       setFailed(null);
       setPreview(false);
@@ -531,7 +556,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         if (!current || !b) return;
         const state = flowRef.current;
         const lang = voiceRef.current;
-        setHeard(text);
+        setHeard(actionLabel ?? text);
         setInterim("");
         setResumed(false);
         setJustLearned(null);
@@ -541,9 +566,14 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           state.phase === "confirming" || state.phase === "asking" || state.phase === "choosing" || state.phase === "cancelling";
         const stt = sttMs.current;
         sttMs.current = undefined;
+        if (current.demo && text.trim()) feed.input(actionLabel ?? text,voice,voice ? stt : undefined,voice ? detection.current : undefined,!!actionLabel, voice ? heardByRef.current : undefined);
+        detection.current = undefined;
+        let provider: number | undefined;
+        let checks: FieldKey[] | undefined;
         const understandFrom = performance.now();
         // Her own words, learned from her corrections, are put in first.
-        const local = !!state.historyReturn || historyQuestion(text) || isRepeat(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
+        const local = !!actionLabel || !!state.historyReturn || historyQuestion(text) || isRepeat(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
+        if (!local && b.caps.llm && !navigator.onLine) feed.failure("Offline · using local rules");
         const own = local ? {text, used:[]} : applyLearned(text, learnedRef.current);
         if (own.used.length) {
           const next = markUsed(learnedRef.current, own.used);
@@ -557,6 +587,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           nameKnown: midVisit && !!state.draft?.values.name,
           phase: state.phase,
           // Offline the model can't be reached: the rule reader answers alone, at once.
+          onModel: ms => { provider = ms; },
+          onFallback: () => { if (mine === run.current) feed.failure("Model unavailable · using local rules"); },
           useLlm: b.caps.llm && navigator.onLine && !local,
           lang,
         });
@@ -564,6 +596,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         const understandMs = Math.round(performance.now() - understandFrom);
 
         const out = step(state, understood, {
+          onValidation: rejected => { checks = rejected; },
           today: b.today,
           patients: current.patients,
           visits: current.visits,
@@ -573,6 +606,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           newId,
           checkins: checkinsRef.current,
         });
+        if (current.demo) feed.result(out,understood,understandMs,checks,provider);
         // What this turn taught: a corrected name, or a phrase explained by her next answer.
         const taught = learnFromTurn(state, out.state, text, missedRef.current, current.patients, Date.now());
         missedRef.current = taught.missed;
@@ -593,12 +627,14 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           try {
             await saveDb(next);
           } catch {
+            feed.saveFailed();
             setFailed({text});
             setUi("idle");
             return;
           } finally {
             writing.current = false;
           }
+          if (current.demo) feed.saved(out,next,b.today);
           dbRef.current = next;
           setDb(next);
           if (out.saved) setLastSaved(out.saved);
@@ -613,43 +649,33 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           setQuiet(true);
           saveQuiet(true);
         }
+        if (current.demo) feed.reply(out,lang);
         if (out.say.length) setLines(out.say);
-        setDecided({ heardBy: heardByRef.current, sttMs: stt, understandMs, heard: understood, values: out.saved ?? out.state.draft?.values ?? null });
+        if (current.demo) setDecided({ heardBy: heardByRef.current, sttMs: stt, understandMs, heard: understood, values: out.saved ?? out.state.draft?.values ?? null });
 
-        const speakFrom = performance.now();
-        let speakMs: number | undefined;
+        window.scrollTo({top:0});
         if (quietRef.current) {
           // Quiet mode: the reply is on screen; a buzz says there is something to read.
           const urgent = out.say.some((l) => l.tone === "alert");
           if (out.say.length) navigator.vibrate?.(urgent ? [250, 120, 250] : 120);
         } else {
           setUi("speaking");
-          await speaker.current?.speakAll(
-            out.say.map((l) => l.text[lang]),
-            lang,
-            () => {
-              speakMs = Math.round(performance.now() - speakFrom);
-              const turn: TurnTiming = { stt, understand: understandMs, speak: speakMs, source: understood.source };
-              setTiming(turn);
-              console.info("[bol-didi] turn ms", { ...turn, total: (stt ?? 0) + understandMs + speakMs });
-            },
-          );
+          await speaker.current?.speakAll(out.say.map((l) => l.text[lang]),lang);
         }
-        if (speakMs === undefined) setTiming({ stt, understand: understandMs, source: understood.source });
         if (mine !== run.current) return;
 
         // The reply window: the mic opens by itself for six seconds.
         const mode = sttMode();
-        heardByRef.current = mode;
-        if (!out.listen || mode === "none") {
+        if (!voice || !out.listen || mode === "none") {
           setUi("idle");
           return;
         }
+        heardByRef.current = mode;
         // The tone first, so it is not in the recording.
         await playCue("open");
         if (mine !== run.current) return;
         setUi("listening");
-        const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onTranscribed });
+        const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onRecording: active => { if (mine === run.current) { feed.recording(active); setUi(active ? "listening" : "thinking"); } }, onTranscribed });
         session.current = s;
         tapSession.current = true;
         s.autoStop({ silenceMs: 1400, waitMs: 6000 });
@@ -658,9 +684,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           if (mine !== run.current) return;
           void playCue("close");
           if (!reply.trim()) {
+            setInterim("");
             setUi("idle");
             return;
           }
+          voice = true;
           text = reply;
         } catch (err) {
           if (mine === run.current) report(err);
@@ -668,11 +696,13 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         }
       }
     },
-    [onTranscribed, report, setMicLevel, sttMode],
+    [feed, onTranscribed, report, setMicLevel, sttMode],
   );
 
   /** Drop whatever is in flight and start a fresh turn. */
   const interrupt = useCallback(() => {
+    if (session.current) feed.recording(false);
+    setInterim("");
     run.current += 1;
     speaker.current?.cancel();
     session.current?.cancel();
@@ -681,10 +711,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     unlockCues();
     setProblem(null);
     return run.current;
-  }, []);
+  }, [feed]);
 
   const pressMic = useCallback(() => {
     if (!bootRef.current || writing.current) return;
+    window.scrollTo({top:0});
     // A second tap ends a hands-free recording.
     if (ui === "listening" && session.current && tapSession.current) {
       session.current.stop();
@@ -704,19 +735,24 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     setInterim("");
     void playCue("open");
     setUi("listening");
-    const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onTranscribed });
+    const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onRecording: active => { if (mine === run.current) { feed.recording(active); setUi(active ? "listening" : "thinking"); } }, onTranscribed });
     session.current = s;
     s.result.then(
       (text) => {
         if (mine !== run.current) return;
-        if (text.trim()) void playCue("close");
-        void handle(text, mine);
+        if (!text.trim()) {
+          setInterim("");
+          setUi("idle");
+          return;
+        }
+        void playCue("close");
+        void handle(text, mine, undefined, true);
       },
       (err) => {
         if (mine === run.current) report(err);
       },
     );
-  }, [handle, interrupt, onTranscribed, report, setMicLevel, sttMode, ui]);
+  }, [feed, handle, interrupt, onTranscribed, report, setMicLevel, sttMode, ui]);
 
   const releaseMic = useCallback(() => {
     const s = session.current;
@@ -755,8 +791,10 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         }
       } else if (e.key === "/") {
         e.preventDefault();
-        setTryOpen(true);
-        requestAnimationFrame(() => typeRef.current?.focus());
+        interrupt();
+        setUi("idle");
+        setEditBp(false);
+        setEntryOpen(true);
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -771,10 +809,10 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [pressMic, releaseMic]);
+  }, [pressMic, releaseMic, interrupt]);
 
   const submitText = useCallback(
-    (text: string,targetVisit?:string) => {
+    (text: string,targetVisit?:string, actionLabel?:string) => {
       if (!text.trim() || !bootRef.current || writing.current) return;
       heardByRef.current = "typed";
       const mine = interrupt();
@@ -783,7 +821,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         typeRef.current?.blur();
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
-      void handle(text.trim(), mine,targetVisit);
+      setEntryOpen(false);
+      void handle(text.trim(), mine,targetVisit,false,actionLabel);
     },
     [handle, interrupt],
   );
@@ -811,7 +850,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       if (!said) return;
       interrupt();
       const lang = voiceRef.current;
-      void speaker.current?.speakAll([said[lang]], lang);
+      const mine = run.current;
+      setUi("speaking");
+      void speaker.current?.speakAll([said[lang]], lang).then(() => {
+        if (mine === run.current) setUi("idle");
+      });
     },
     [interrupt],
   );
@@ -835,20 +878,21 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       if (mode === "app") setUiLang(lang);
       setVoiceLang(nextVoice);
       voiceRef.current = nextVoice;
+      feed.language(nextVoice);
       setProblem(null);
       setSheet(null);
       try {
-        window.localStorage.setItem(LANG_KEY, JSON.stringify({ ui: nextUi, voice: nextVoice }));
+        appStorage().setItem(LANG_KEY, JSON.stringify({ ui: nextUi, voice: nextVoice }));
       } catch {
         // Not saved: the choice still holds for this visit to the page.
       }
     },
-    [uiLang],
+    [feed, uiLang],
   );
 
   const reset = useCallback(async (demo:boolean) => {
     const b = bootRef.current;
-    if (!b) return;
+    if (!b || (dbRef.current && !dbRef.current.demo)) return;
     interrupt();
     setDecided(null);
     if (writing.current) return;
@@ -859,9 +903,13 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     catch { setFailed({demo}); return; }
     finally { writing.current = false; }
     setFailed(null);
+    setJustLearned(null);
+    setTyped("");
+    setBpText("");
     setPreview(false);
     setSentAt(undefined);
     saveSetting({sentAt:undefined});
+    if (dbRef.current?.demo) feed.reset();
     dbRef.current = fresh;
     setDb(fresh);
     flowRef.current = initialState();
@@ -871,7 +919,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     setLastSaved(null);
     setResumed(false);
     setUi("idle");
-  }, [interrupt]);
+  }, [feed, interrupt]);
 
   const forgetWord = useCallback((from: string) => {
     const next = learnedRef.current.filter((w) => w.from !== from);
@@ -916,6 +964,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       .sort((a, b) => b.createdAt - a.createdAt)[0];
     return before?.bp ? `${before.bp.sys}/${before.bp.dia}` : undefined;
   })();
+  const correcting = flow.phase === "confirming" && lines.at(-1)?.text[uiLang] === p.say.whatChange;
   const answers = boot && db ? bigAnswers(flow, voicePack, t, db.patients, uiLang, voiceLang) : [];
   const toggleQuiet = () => {
     const next = !quietRef.current;
@@ -933,7 +982,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   }, [saved]);
 
   const alerts = saved && lastSaved ? lastSaved.alerts : [];
-  const learnedWeek = boot ? learnedThisWeek(learned, Date.now()) : 0;
+
   const flags = db && boot ? flaggedCheckins(checkins, db.visits, boot.today) : [];
   const unsent = db ? unsentCount(db, sentAt,boot?.today.slice(0,7)) : 0;
   // The weekly "How are you?": after a calm visit (no alert to deal with), once a week, unless she said not to.
@@ -941,61 +990,43 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const showWellbeing = !!boot && saved && !!lastSaved && lastSaved.alerts.length === 0 && !wellbeing?.off && daysSinceAsked >= WELLBEING_DAYS;
   // Alerts get their own banner once the visit is saved, so they are not repeated in the conversation.
   const shownLines = alerts.length ? lines.filter((l) => !l.tone || l.tone === "plain") : lines;
-  const hostedStt = !!boot?.caps.stt && !hostedSttDown;
-  const hosted = !!boot && (boot.caps.stt || boot.caps.llm || boot.caps.tts);
-  const busy = ui === "speaking" || ui === "thinking";
-  const voiceName = LANG_INFO[voiceLang].native;
 
-  const steps = boot
-    ? [
-        {
-          step: t.stepListen,
-          engine: hostedStt ? "ElevenLabs Scribe" : boot.browserStt ? t.engineBrowserStt : t.engineNoStt,
-          note: hostedStt ? t.noteHostedStt : boot.browserStt ? t.keyNotSet("ElevenLabs") : `${t.noteUseChrome} ${t.keyNotSet("ElevenLabs")}`,
-          hosted: hostedStt,
-          ms: timing?.stt,
-        },
-        {
-          step: t.stepUnderstand,
-          engine: boot.caps.llm ? "Claude" : t.engineRules,
-          note: boot.caps.llm ? t.noteClaude : t.keyNotSet("Anthropic"),
-          hosted: boot.caps.llm,
-          ms: timing?.understand,
-        },
-        {
-          step: t.stepSpeak,
-          engine: boot.caps.tts ? "ElevenLabs" : boot.voices.has(voiceLang) ? t.engineBrowserVoice : t.engineTextOnly,
-          note: boot.caps.tts
-            ? t.noteHostedVoice
-            : boot.voices.has(voiceLang)
-              ? t.keyNotSet("ElevenLabs")
-              : `${t.noteNoVoice(voiceName)} ${t.keyNotSet("ElevenLabs")}`,
-          hosted: boot.caps.tts,
-          ms: timing?.speak,
-        },
-      ]
-    : [];
+
 
   const w = words(uiLang);
-  const saveError = uiLang==="hi" ? "सेव नहीं हुआ। फोन की जगह जांचें।" : "Could not save. Check available storage.";
+  const copy = workerWords(uiLang);
+  const sharing = /^[A-F0-9]{10}$/.test(pairing) || pairing==="Sharing · Stop";
+  const pairLabel = pairing.startsWith("Unavailable") ? w.retry : pairing==="Reconnecting…" ? w.retry+"…" : pairing==="Connecting…" ? "…" : pairing==="Sharing · Stop" ? copy.share : pairing;
+  const active = inVisit(flow) || !!flow.work || !!flow.historyReturn;
+  const openEntry = (bp = false) => {
+    interrupt();
+    setUi("idle");
+    setEditBp(bp);
+    setEntryOpen(true);
+  };
+  const home = !active && !saved && !lines.length && !heard && !interim;
+  const saveError = copy.saveError;
+  const problemMessage = problem && (["unsupported","language","provider","network"].includes(problem)
+    ? p.notCaught+" "+t.typeLabel
+    : problemText(t,problem,voiceLang));
   if (recovery || (boot && !db)) return <main className="work-panel work-start">
-    <h1>Bol Didi</h1>
+    <MarkIcon size={54}/><h1>{copy.choose}</h1>
     {recovery ? <p role="alert">{uiLang==="hi"?"रजिस्टर नहीं खुला। डेटा नहीं बदला गया।":"Cannot open the register. Existing data has been kept."}</p> :
       <div className="work-actions">
-        <button onClick={()=>reset(true)}>{w.demo}</button>
-        <button onClick={()=>reset(false)}>{w.own}</button>
+        <button onClick={()=>reset(true)}><strong>{w.demo}</strong><span>{copy.practice}</span></button>
+        <button onClick={()=>reset(false)}><strong>{w.own}</strong><span>{copy.own}</span></button>
       </div>}
     {failed && <p className="work-error" role="alert">{saveError}</p>}
   </main>;
   return (
-    <div className="app">
+    <div className="app worker">
       <header className="bar">
         <div className="bar-in">
           <div className="brand">
             <MarkIcon />
             <div>
               <p className="wordmark">{t.brand}</p>
-              <p className="tagline">{t.tagline}</p>
+
             </div>
           </div>
           <button
@@ -1014,33 +1045,34 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             <span lang={uiLang}>{LANG_INFO[uiLang].native}</span>
             <ChevronIcon />
           </button>
-          <button type="button" className="me-pill" onClick={() => setMeOpen(true)} aria-label={profile.name ? `${t.me}: ${profile.name}` : t.me}>
+          {!presenting() && <button type="button" className="me-pill" onClick={() => { interrupt(); setUi("idle"); setMeOpen(true); }} aria-label={profile.name ? `${t.me}: ${profile.name}` : t.me}>
             <span aria-hidden="true">{profile.name.trim().charAt(0).toUpperCase() || <PersonIcon />}</span>
-          </button>
+          </button>}
         </div>
       </header>
 
       <main className="stage">
+            {db?.demo && <details className="demo-options" data-sharing={!!pairing && !presenting() || undefined}>
+              <summary>{w.demo}{pairing && !presenting() && " · "+pairLabel}</summary>
+              <div>
+              {!presenting() && <button className="pair-demo" type="button" disabled={pairing==="Connecting…"} onClick={()=>void feed.pair()}>
+                {sharing || pairing==="Reconnecting…" ? copy.stop : copy.share}
+              </button>}
+              <button type="button" onClick={()=>{ if(window.confirm(t.reset+"?")) void reset(true); }}>{copy.reset}</button>
+              </div>
+                {decided && boot && shownLines.length > 0 && <Decided turn={decided} lang={uiLang} today={boot.today} />}
+            </details>}
+
         <div className="col-speak">
           <section className="talk" aria-live="polite">
-            {db?.demo && <strong className="demo-marker">{w.demo}</strong>}
-            {boot && (
-              <a className="mode" href="#running" data-hosted={hosted || undefined}>
-                <i aria-hidden="true" />
-                {hosted ? t.modeHosted : !online && whisperDownloaded() ? t.modeLocal : t.modeBrowser}
-              </a>
-            )}
-            {lines.length === 0 && !heard && !interim ? (
-              <p className="hint">{t.hint}</p>
-            ) : (
+            {home ? <WorkerWelcome lang={uiLang} name={profile.name}/> : (
               <div className="turns">
                 {(interim || heard) && (
-                  <div className="turn turn-you" data-live={(ui === "listening" && !!interim) || undefined}>
-                    <p className="who">{t.youSaid}</p>
+                  <details className="turn turn-you" open={!!interim} key={heard}><summary>{t.youSaid}</summary>
                     <p className="said" lang={voiceLang}>
                       {interim || heard}
                     </p>
-                  </div>
+                  </details>
                 )}
                 {shownLines.length > 0 && (
                   <div className="turn turn-app" data-speaking={ui === "speaking" || undefined}>
@@ -1059,7 +1091,6 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                     ))}
                   </div>
                 )}
-                {decided && boot && shownLines.length > 0 && <Decided turn={decided} lang={uiLang} today={boot.today} />}
               </div>
             )}
             {failed && <div role="alert" className="work-error work-actions">{saveError}
@@ -1067,7 +1098,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             {!online && (
               <p className="offline" role="status">
                 <i aria-hidden="true" />
-                {t.offline}
+                {whisperDownloaded() && whisperSupported() ? t.offlineReady : t.offline}
               </p>
             )}
             {justLearned && (
@@ -1075,19 +1106,14 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 {t.learnedJust(justLearned.from, justLearned.to)}
               </p>
             )}
-            {learnedWeek > 0 && !justLearned && lines.length === 0 && (
-              <button type="button" className="learned-week" onClick={() => openSheet("app")}>
-                {t.learnedWeek(learnedWeek)}
-              </button>
-            )}
             {resumed && (
               <p className="notice notice-resumed" role="status">
                 {t.resumed}
               </p>
             )}
-            {problem && (
+            {problem && !entryOpen && (
               <p className="notice" role="status">
-                {problemText(t, problem, voiceLang)}
+                {problemMessage}
               </p>
             )}
           </section>
@@ -1103,7 +1129,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             </section>
           )}
 
-          {db && boot && !inVisit(flow) && !flow.work && <Worklist key={db.revision}
+          {db && boot && !active && !saved && <Worklist key={db.revision}
             day={{...db,today:boot.today,checkins}} lang={uiLang} submit={submitText}
             preview={preview} onClose={()=>setPreview(false)} />}
           {showWellbeing && boot && (
@@ -1114,30 +1140,31 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             />
           )}
 
+          {saved && <button className="next-house" onClick={()=>{interrupt();setUi("idle");flowRef.current=initialState();setFlow(flowRef.current);setHeard("");setLines([]);setLastSaved(null);setDecided(null);setJustLearned(null);setTyped("");setBpText("");window.scrollTo({top:0});}}>{w.start} →</button>}
           {answers.length > 0 && (
             <section className="big" aria-label={t.tapInstead}>
-              <p className="big-title">{t.tapInstead}</p>
-              <div className="big-grid" data-many={answers.length > 4 || undefined}>
+
+              {!correcting && <div className="big-grid" data-confirm={(!correcting && (flow.phase==="confirming" || flow.work?.kind==="confirm" || flow.phase==="cancelling")) || undefined} data-many={answers.length > 4 || undefined}>
                 {answers.map((a) => (
-                  <button key={a.text} type="button" className="big-btn" lang={uiLang} onClick={() => submitText(a.text)}>
+                  <button key={a.text} type="button" className="big-btn" lang={uiLang} onClick={() => submitText(a.text,undefined,a.label)}>
                     {a.label}
                   </button>
                 ))}
-              </div>
+              </div>}
+              {correcting && <button className="change-bp" onClick={()=>openEntry()}>{copy.edit} · {copy.type}</button>}
+              {flow.phase==="confirming" && flow.draft?.values.bp && <button className="change-bp" onClick={()=>openEntry(true)}>{t.tryFixBp}</button>}
+              {flow.pending==="weight" && <button className="change-bp" onClick={()=>openEntry()}>{p.field.weight} · {copy.type}</button>}
+              {flow.pending==="bp" && <button className="change-bp" onClick={()=>openEntry(true)}>{p.field.bp} · {copy.type}</button>}
             </section>
           )}
 
           <section className="dock" ref={dockRef} aria-label={t.holdToSpeak}>
-            <p className="status" data-ui={ui}>
-              {statusText(ui, flow, t)}
+            <p className="status" role="status" data-ui={ui}>
+              {ui==="idle" && (!active || correcting) ? copy.tap : statusText(ui, flow, t)}
             </p>
             <div className="dock-row">
-              <button type="button" className="side side-lang" onClick={() => openSheet("voice")} aria-label={`${t.speakIn}: ${voiceName}`}>
-                <span className="side-top">{t.speakIn}</span>
-                <span className="side-main" lang={voiceLang}>
-                  {voiceName}
-                  <ChevronIcon size={14} />
-                </span>
+              <button type="button" className="side type-action" onClick={()=>openEntry()}>
+                <KeyboardIcon size={26}/><span>{copy.type}</span>
               </button>
               <button
                 ref={micRef}
@@ -1145,7 +1172,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 className="mic"
                 data-ui={ui}
                 disabled={!boot}
-                aria-label={ui === "listening" ? t.stopListening : t.holdToSpeak}
+                aria-label={ui === "listening" ? t.stopListening : copy.tap}
+                onClick={(e)=>{if(e.detail===0 && !pressedAt.current){pressMic();releaseMic();}}}
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);
                   pressMic();
@@ -1153,36 +1181,40 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 onPointerUp={releaseMic}
                 onPointerCancel={releaseMic}
                 onContextMenu={(e) => e.preventDefault()}
-                onKeyDown={(e) => {
-                  if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-                    e.preventDefault();
-                    pressMic();
-                  }
-                }}
-                onKeyUp={(e) => {
-                  if (e.key === " " || e.key === "Enter") releaseMic();
-                }}
               >
                 <span className="mic-ring" aria-hidden="true" />
-                {busy ? <StopIcon size={36} /> : <MicIcon size={40} />}
+                {ui==="listening" ? <StopIcon size={36} /> : <MicIcon size={44} />}
               </button>
-              <button type="button" className="side" onClick={replay} disabled={!lines.length}>
+              {!lines.length ? <button type="button" className="side" onClick={()=>submitText("aaj ka kaam batao",undefined,w.work)}>
+                <SpeakerIcon/><span>{w.work}</span>
+              </button> : <button type="button" className="side" onClick={replay}>
                 <SpeakerIcon />
-                <span className="side-main">{t.replay}</span>
-              </button>
+                <span>{t.replay}</span>
+              </button>}
             </div>
-            <p className="kbd-hint" aria-hidden="true">
-              {t.kbdTalk} · {t.kbdType}
-            </p>
           </section>
 
-          <details className="try" open={tryOpen} onToggle={(e) => setTryOpen(e.currentTarget.open)}>
-            <summary className="try-summary">
-              <KeyboardIcon size={22} />
-              <span className="section-title">{t.tryTitle}</span>
-              <ChevronIcon />
-            </summary>
-            <p className="try-note">{t.tryNote}</p>
+          <dialog className="entry" ref={entryRef} onClose={()=>setEntryOpen(false)} aria-labelledby="entry-title">
+            <div className="entry-head"><h2 id="entry-title">{editBp ? t.tryFixBp : t.typeLabel}</h2>
+              <button onClick={()=>setEntryOpen(false)}>{t.close}</button>
+            </div>
+            {problem && <p role="alert">{problemMessage}</p>}
+            {active && lines.length>0 && <p>{lines.at(-1)?.text[uiLang]}</p>}
+            <form className="type" onSubmit={e=>{
+              e.preventDefault();
+              const answer=editBp?bpText:typed;
+              if(!answer.trim())return;
+              submitText(editBp?"BP "+answer:answer);
+              if(editBp)setBpText(""); else setTyped("");
+            }}>
+              <div className="type-row">
+                <input ref={typeRef} inputMode={flow.pending==="weight" && !editBp ? "decimal" : "text"} value={editBp?bpText:typed} lang={voiceLang} aria-label={editBp?p.field.bp:t.typeLabel}
+                  placeholder={editBp?"___ / ___":active?copy.type:t.typePlaceholder} autoComplete="off"
+                  onChange={e=>editBp?setBpText(e.target.value):setTyped(e.target.value)}/>
+                <button type="submit" disabled={!(editBp?bpText:typed).trim() || !boot} aria-label={t.send}><SendIcon/></button>
+              </div>
+            </form>
+            {db?.demo && !editBp && <details><summary>{t.tryTitle}</summary>
             <ul className="chips">
               {samplesFor(flow, voicePack, t).map((s) => (
                 <li key={s.text}>
@@ -1200,35 +1232,12 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 </li>
               ))}
             </ul>
-            <form
-              className="type"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submitText(typed);
-                setTyped("");
-              }}
-            >
-              <label htmlFor="typed">{t.typeLabel}</label>
-              <div className="type-row">
-                <input
-                  id="typed"
-                  ref={typeRef}
-                  value={typed}
-                  lang={voiceLang}
-                  placeholder={voicePack.ui.typePlaceholder}
-                  onChange={(e) => setTyped(e.target.value)}
-                  autoComplete="off"
-                />
-                <button type="submit" disabled={!typed.trim() || !boot} aria-label={t.send}>
-                  <SendIcon />
-                </button>
-              </div>
-            </form>
-          </details>
+            </details>}
+          </dialog>
         </div>
 
         <div className="col-record">
-          <VisitCard
+          {flow.draft && <VisitCard
             draft={flow.draft}
             asking={flow.phase === "asking" ? flow.pending : null}
             saved={saved}
@@ -1236,9 +1245,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             lang={uiLang}
             previousBp={previousBp}
             onSpeak={speakField}
-          />
+          />}
+          {flow.draft && active && flow.phase!=="cancelling" && <button type="button" className="discard" onClick={()=>submitText(voicePack.samples.cancel,undefined,t.tryCancel)}>{t.tryCancel}</button>}
 
-          {db && boot ? (
+          {db && boot && !active && <details className="register-access" onToggle={e=>{if(e.currentTarget.open)e.currentTarget.scrollIntoView({block:"start"})}}>
+            <summary><span>{t.registersTitle}</span><ChevronIcon/></summary>
             <Registers
               db={db}
               today={boot.today}
@@ -1249,34 +1260,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
               unsent={unsent}
               onExport={() => setSheetPage(true)}
             />
-          ) : (
-            <div className="books books-loading" />
-          )}
-
-          {boot && (
-            <details className="running" id="running">
-              <summary>{t.runningTitle}</summary>
-              <ol className="pipe">
-                {steps.map((st) => (
-                  <li key={st.step} data-hosted={st.hosted || undefined}>
-                    <p className="pipe-step">{st.step}</p>
-                    <p className="pipe-engine">{st.engine}</p>
-                    <p className="pipe-note">{st.note}</p>
-                    {st.ms !== undefined && <p className="pipe-ms">{st.ms} ms</p>}
-                  </li>
-                ))}
-              </ol>
-              {timing && (
-                <p className="pipe-total">
-                  Σ {(timing.stt ?? 0) + timing.understand + (timing.speak ?? 0)} ms · {timing.source}
-                </p>
-              )}
-              <p className="fine">{t.fineprint}</p>
-              {db?.demo && <button type="button" className="reset" onClick={()=>{if(window.confirm(t.resetWarn)) void reset(true);}}>
-                {t.reset}
-              </button>}
-            </details>
-          )}
+          </details>}
         </div>
       </main>
 
@@ -1287,6 +1271,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       <MeSheet open={meOpen} lang={uiLang} profile={profile} onProfile={onProfile} onLock={onLock} onRestored={onRestored} onClose={() => setMeOpen(false)} />
 
       <LanguageSheet
+        onVoice={()=>openSheet("voice")}
         learned={learned}
         onForget={forgetWord}
         wellbeingOn={!wellbeing?.off}

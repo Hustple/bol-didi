@@ -24,3 +24,10 @@ describe("Whisper's Hindi spellings", () => {
     expect(read(text).bp).toEqual(bp);
   });
 });
+
+it("keeps a standalone blood pressure reading separate from the patient name", () => {
+  const reading = read("Blood pressure is 140 over 90.");
+  expect(reading.bp).toEqual({ sys: 140, dia: 90 });
+  expect(reading.name).toBeUndefined();
+  expect(read("Meena blood pressure is 140 over 90.").name).toBe("Meena");
+});

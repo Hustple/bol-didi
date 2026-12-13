@@ -217,6 +217,7 @@ describe("two women's visits never mix", () => {
     const h = harness();
     h.say("Sunita Devi, saatva mahina, BP 150 by 95, pairon mein sujan, iron ki goli nahi le rahi");
     const out = h.say("Geeta Paswan nauva mahina BP 120 by 80 52 kilo iron le rahi, fits aa rahe the");
+    expect(out.restarted).toBe(true);
     expect(en(out)).toContain("The earlier visit was not saved.");
     const v = h.state().draft!.values;
     expect(v.patientId).toBe("p5");
@@ -237,7 +238,7 @@ describe("two women's visits never mix", () => {
   it("a name correction is still just a correction", () => {
     const h = harness();
     h.say("Rekha Kumari paanchva mahina BP 110 by 70");
-    h.say("nahi, naam Pooja Yadav hai");
+    expect(h.say("nahi, naam Pooja Yadav hai").restarted).toBeUndefined();
     expect(h.state().draft!.values).toMatchObject({ patientId: "p3", month: 5, bp: { sys: 110, dia: 70 } });
   });
 });
@@ -286,7 +287,7 @@ describe("off-script on the live app, before the finale", () => {
     expect(read("Anita BP 150 by 100, headache, blurry vision, 7 months").symptoms).toContain("blurred_vision");
     expect(run(["मीना, पांचवा महीना", "रहने दो"]).h.state().phase).toBe("cancelling");
     expect(run(["Meena 5th month", "haan", "नई विजिट"]).h.state().phase).toBe("cancelling");
-    expect(run(["नई विजिट"]).last).toMatch(/Say her name/);
+    expect(run(["नई विजिट"]).last).toMatch(/Say their name/);
   });
 
   it("an English referral update: 'did not go', 'no vehicle'", () => {
@@ -313,7 +314,7 @@ describe("off-script, second live round", () => {
       expect(r.last).toBe(en(r.outs[0]));
       expect(r.h.state().phase).toBe("confirming");
     }
-    expect(run(["start over"]).last).toMatch(/Say her name/);
+    expect(run(["start over"]).last).toMatch(/Say (her|their) name/);
   });
 
   it("'what was her last weight?' mid-visit answers for the woman in the visit", () => {

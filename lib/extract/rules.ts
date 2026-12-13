@@ -103,7 +103,7 @@ const LEADING_NOISE = wordSet(
 );
 
 const KEYWORDS = new Set<string>([
-  ...BP_KEY, ...BP_SEPARATOR, ...MONTH_KEY, ...WEIGHT_KEY, ...KILO, ...IRON, ...NEGATION,
+  key("blood"), key("ब्लड"), ...BP_KEY, ...BP_SEPARATOR, ...MONTH_KEY, ...WEIGHT_KEY, ...KILO, ...IRON, ...NEGATION,
   ...SYMPTOMS.flatMap((s) => [...s.single, ...(s.pair ? [...s.pair[0], ...s.pair[1]] : [])]),
   ...BABY, ...MOVING,
   key("b"), key("बी"), key("pairon"), key("pair"), key("पैरों"), key("पैर"), key("pregnant"), key("garbhvati"), key("गर्भवती"),
