@@ -16,6 +16,7 @@ import {
   noReferralLine,
   placeName,
   question,
+  readback,
   referralDoneLine,
   SAY,
   whichLine,
@@ -76,11 +77,79 @@ export function localRequest(text: string) {
 
 function fieldOf(s: string): FieldKey | undefined {
   if (/वजन|weight|wajan|vajan/.test(s)) return "weight";
-  if (/बीपी|बी पी|bp|pressure/.test(s)) return "bp";
+  if (/बीपी|बी पी|\bb ?p\b|pressure/.test(s)) return "bp";
   if (/आयरन|गोली|iron|ifa/.test(s)) return "ifa";
   if (/लक्षण|symptom/.test(s)) return "symptoms";
   if (/महीन|month|mahina/.test(s)) return "month";
   if (/अगली|next visit|agli/.test(s)) return "nextVisit";
+}
+
+/** Distinguish a lookup from a dictated value such as "BP 120 by 80". */
+export function historyQuestion(text: string): boolean {
+  const s = normalize(text);
+  const asking = ask.test(s) || text.includes("?");
+  return (
+    (asking && (!!fieldOf(s) || history.test(s))) ||
+    (history.test(s) && !/\d/.test(s) && /history|report|बताओ|batao|दिखाओ|show|tell me/.test(s))
+  );
+}
+
+export function historyLine(person: Patient, field: FieldKey | undefined, ctx: FlowContext): Line {
+  const { due, lastVisit } = dueList([person], ctx.visits, ctx.today, ctx.attempts)[0];
+  const fields = field ? [field] : FIELD_KEYS.slice(1);
+  const values = fields.map((f) => fieldSpoken(f, f === "nextVisit" ? { nextVisit: due } : (lastVisit ?? {})));
+  const referred = ctx.visits.some((v) => v.patientId === person.id && openReferral(v));
+  return {
+    text: each((p, l) =>
+      [
+        personName(l, person),
+        placeName(l, person),
+        lastVisit && longDate(lastVisit.date, l),
+        ...fields.map((f, i) => values[i]?.[l] ?? p.field[f] + " · " + p.ui.pending),
+        referred && p.checkReferred([personName(l, person)]),
+      ]
+        .filter(Boolean)
+        .join(". "),
+    ),
+  };
+}
+
+export function interruptForHistory(state: FlowState, heard: Heard, ctx: FlowContext, idle: FlowState): Outcome {
+  const prior = state.historyReturn ?? state;
+  const choosing = state.historyReturn && !historyQuestion(heard.text);
+  const candidates = choosing
+    ? ctx.patients.filter((p) => state.choices.includes(p.id))
+    : matchPatients(heard.text, ctx.patients).map((hit) => hit.patient);
+  const field = choosing ? state.historyField : fieldOf(normalize(heard.text));
+  const person = choosing ? pickChoice(heard.text, candidates) : candidates.length === 1 ? candidates[0] : undefined;
+  const cancelled = choosing && heard.intent === "cancel";
+  if (!person && candidates.length > 1 && !cancelled) {
+    return {
+      state: { ...idle, phase: "choosing", historyReturn: prior, historyField: field, choices: candidates.map((p) => p.id) },
+      say: [whichLine(candidates)],
+      listen: true,
+    };
+  }
+  const answer = cancelled ? { text: each((_, l) => words(l).cancel) } : person ? historyLine(person, field, ctx) : SAY.unclear;
+  // A guided prompt with no user data can be dismissed. A real visit must stay intact.
+  if (!prior.work && prior.draft && !prior.draft.transcript.length && !Object.keys(prior.draft.values).length) {
+    return { state: { ...idle, focus: person?.id }, say: [answer], listen: false };
+  }
+  const reminder =
+    prior.work?.kind === "confirm"
+      ? prior.work.prompt
+      : prior.work?.kind === "fill"
+        ? question(prior.work.field)
+        : prior.phase === "cancelling"
+          ? SAY.cancelAsk
+          : prior.phase === "choosing"
+            ? whichLine(ctx.patients.filter((p) => prior.choices.includes(p.id)))
+            : prior.pending
+              ? question(prior.pending)
+              : prior.draft
+                ? readback(prior.draft.values, prior.reading)
+                : undefined;
+  return { state: prior, say: reminder ? [answer, reminder] : [answer], listen: false };
 }
 
 export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest: FlowState): Outcome | null {
@@ -140,7 +209,6 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
 
   function run(person: Patient, action: Action): Outcome {
     const mine = ctx.visits.filter((v) => v.patientId === person.id).sort((a, b) => b.createdAt - a.createdAt);
-    const last = mine[0];
     if (action.kind === "birth" || action.kind === "newborn") {
       const record = person.newborn ?? (action.kind === "birth" ? action.record : undefined);
       if (!record) return reply(SAY.unclear);
@@ -180,25 +248,7 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     }
     if (action.kind === "start") return { ...reply(question("month")), start: person };
     if (action.kind === "history") {
-      const due = dueList([person], mine, ctx.today, ctx.attempts)[0].due;
-      const fields = action.field ? [action.field] : FIELD_KEYS.slice(1);
-      const result = reply({
-        text: each((p, l) => {
-          const values = fields.map(
-            (f) =>
-              fieldSpoken(f, f === "nextVisit" ? { nextVisit: due } : (last ?? {}))?.[l] ?? p.field[f] + " · " + p.ui.pending,
-          );
-          return [
-            personName(l, person),
-            placeName(l, person),
-            last && longDate(last.date, l),
-            ...values,
-            mine.some(openReferral) && p.checkReferred([personName(l, person)]),
-          ]
-            .filter(Boolean)
-            .join(". ");
-        }),
-      });
+      const result = reply(historyLine(person, action.field, ctx));
       result.state.focus = person.id;
       return result;
     }

@@ -20,7 +20,7 @@ import { VisitCard } from "./VisitCard";
 import { addVisit, closeReferral, loadDb, seed, saveDb, type Db } from "@/lib/data/store";
 import { todayIso } from "@/lib/extract/dates";
 import { understand } from "@/lib/extract/understand";
-import { localRequest } from "@/lib/flow/work";
+import { historyQuestion, localRequest } from "@/lib/flow/work";
 import { initialState, step, type FlowState } from "@/lib/flow/machine";
 import { alertText, fieldSpoken, placeName } from "@/lib/flow/speech";
 import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/lib/i18n";
@@ -137,7 +137,7 @@ function keepDraft(kept: Kept | null): void {
 function keptDraft(today: string): Kept | null {
   try {
     const k = JSON.parse(vault.getItem(DRAFT_KEY) ?? "null") as Kept | null;
-    if (!k || k.day !== today || Date.now() - k.at > DRAFT_HOURS * 3600_000 || (!k.flow?.draft && !k.flow?.work)) return null;
+    if (!k || k.day !== today || Date.now() - k.at > DRAFT_HOURS * 3600_000 || (!k.flow?.draft && !k.flow?.work && !k.flow?.historyReturn)) return null;
     return k;
   } catch {
     return null;
@@ -479,7 +479,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   // Keep the visit in progress on the phone after every turn; forget it once it is saved or dropped.
   useEffect(() => {
     if (!boot || !db) return;
-    keepDraft((inVisit(flow) && flow.draft) || flow.work ? { revision:db.revision, day: boot.today, at: Date.now(), flow, lines, heard } : null);
+    keepDraft((inVisit(flow) && flow.draft) || flow.work || flow.historyReturn ? { revision:db.revision, day: boot.today, at: Date.now(), flow, lines, heard } : null);
   }, [boot, db, flow, lines, heard]);
 
   // Offline with the listening model on the phone: load it now, in the
@@ -542,7 +542,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         sttMs.current = undefined;
         const understandFrom = performance.now();
         // Her own words, learned from her corrections, are put in first.
-        const local = !!state.work || !!targetVisit || (!midVisit && localRequest(text));
+        const local = !!state.historyReturn || historyQuestion(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
         const own = local ? {text, used:[]} : applyLearned(text, learnedRef.current);
         if (own.used.length) {
           const next = markUsed(learnedRef.current, own.used);
