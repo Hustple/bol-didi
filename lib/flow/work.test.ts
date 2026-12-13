@@ -194,7 +194,7 @@ it("disambiguates a history request separately from the visit in progress", asyn
   expect(choice.state.choices).toHaveLength(2);
   const answer = await h.say("Tola 2");
   expect(answer.say[0].text.en).toContain("Sunita Devi");
-  expect(answer.state).toEqual(before.state);
+  expect({ ...answer.state, said: undefined }).toEqual({ ...before.state, said: undefined });
   expect(answer.state.draft?.values.patientId).toBe("p2");
 });
 
@@ -203,7 +203,7 @@ it("never confirms an open referral while answering a BP question", async () => 
   const before = await h.say("Pooja reached hospital");
   const answer = await h.say("What was Pooja’s B.P. the last time?");
   expect(answer.say[0].text.en).toContain("BP 142 over 92");
-  expect(answer.state).toEqual(before.state);
+  expect({ ...answer.state, said: undefined }).toEqual({ ...before.state, said: undefined });
   expect(answer.closed).toBeUndefined();
   expect(answer.listen).toBe(false);
 });

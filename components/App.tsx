@@ -21,6 +21,7 @@ import { addVisit, closeReferral, loadDb, seed, saveDb, type Db } from "@/lib/da
 import { todayIso } from "@/lib/extract/dates";
 import { understand } from "@/lib/extract/understand";
 import { historyQuestion, localRequest } from "@/lib/flow/work";
+import { isRepeat } from "@/lib/flow/commands";
 import { initialState, step, type FlowState } from "@/lib/flow/machine";
 import { alertText, fieldSpoken, placeName } from "@/lib/flow/speech";
 import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/lib/i18n";
@@ -542,7 +543,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         sttMs.current = undefined;
         const understandFrom = performance.now();
         // Her own words, learned from her corrections, are put in first.
-        const local = !!state.historyReturn || historyQuestion(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
+        const local = !!state.historyReturn || historyQuestion(text) || isRepeat(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
         const own = local ? {text, used:[]} : applyLearned(text, learnedRef.current);
         if (own.used.length) {
           const next = markUsed(learnedRef.current, own.used);

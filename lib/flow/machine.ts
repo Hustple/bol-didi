@@ -7,7 +7,7 @@ import { key } from "../extract/normalize";
 import { hasAnyField, matchPatients, pickChoice } from "../extract/rules";
 import { tokenize } from "../extract/numbers";
 import { isRiskQuestion } from "../data/registers";
-import { HELP_LINE, isHelp, isStartOver, runCommand } from "./commands";
+import { HELP_LINE, isHelp, isRepeat, isStartOver, runCommand } from "./commands";
 import { alertLines, echo, question, readback, rejection, SAY, savedLine, trendLine, whichLine } from "./speech";
 import {
   FIELD_KEYS,
@@ -56,6 +56,8 @@ export interface FlowState {
   choices: string[];
   /** What the choice is for: the visit being recorded, or closing a referral. */
   choiceFor: "visit" | "close" | "lookup" | null;
+  /** Her last reply, for "repeat" / "phir se bolo". */
+  said?: { say: Line[]; listen: boolean };
 }
 
 export interface FlowContext {
@@ -476,6 +478,15 @@ function leavesChoice(state: FlowState, heard: Heard, ctx: FlowContext): boolean
 
 /** Advance the conversation by one utterance. */
 export function step(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
+  // "Repeat", "phir se bolo": the last reply again, nothing changes.
+  if (state.said?.say.length && isRepeat(heard.text) && !hasAnyField(heard.extraction)) {
+    return { state, say: state.said.say, listen: state.said.listen };
+  }
+  const out = turn(state, heard, ctx);
+  return { ...out, state: { ...out.state, said: { say: out.say, listen: out.listen } } };
+}
+
+function turn(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
   if (leavesChoice(state, heard, ctx)) {
     const back = state.historyReturn ?? { ...initialState(), misses: 0 };
     // A bare "no" or "cancel": drop the question and carry on.

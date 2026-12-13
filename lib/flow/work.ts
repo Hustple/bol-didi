@@ -51,6 +51,8 @@ const missed =
 const history = /पिछल|आखिरी|मागच|मागील|शेवटच|कितना था|कितना थी|इतिहास|पुरानी|\b(history|previous|last|pich\w*|pichh\w*|kitna tha|aakhri)\b/;
 const pending = /अधूर|बाकी एंट्री|\b(incomplete|pending entries|adh[uo]+ri|fill pending)\b/;
 const summary = /हिसाब|सारांश|रिपोर्ट बनाओ|हैंडओवर|\b(hisa+b|summary|handover|daily report|day report|report banao)\b/;
+/** "Send the report to the ANM", "रिपोर्ट एएनएम को भेज दो", "अहवाल एएनएमला पाठव": the day's summary, ready to share. */
+const sendReport = (s: string) => /report|रिपोर्ट|अहवाल|हिसाब|hisab/.test(s) && /anm|एएनएम|भेज|bhej|send|share|पाठव|शेयर/.test(s);
 const next = /अगला घर|पहले किस|\b(next house|next home|agla ghar|who.s next|who is next)\b/;
 const ask = /कितन|कब|कौन|किसक|क्या|किती|कधी|कोण|काय|\b(when|who|how|what|which|where|kab|kitn\w*|kaun|kiske|kya)\b/;
 const translatedArrival = (s: string) => /[\u0980-\u0D7F]|गेली/.test(s) && tokenize(s).some((t) => t.sq === "gayi");
@@ -65,6 +67,7 @@ export function localRequest(text: string) {
       missed,
       pending,
       summary,
+      /report|रिपोर्ट|अहवाल/,
       next,
       facility,
       /hbnc|newborn|नवजात|एचबीएनसी|delivery|delivered|gave birth|डिलीवरी|डिलिवरी|प्रसव|जन्म हुआ|new visit|नया विजिट|naya visit/,
@@ -117,9 +120,12 @@ export function historyLine(person: Patient, field: FieldKey | undefined, ctx: F
 export function interruptForHistory(state: FlowState, heard: Heard, ctx: FlowContext, idle: FlowState): Outcome {
   const prior = state.historyReturn ?? state;
   const choosing = state.historyReturn && !historyQuestion(heard.text);
-  const candidates = choosing
+  const named = choosing
     ? ctx.patients.filter((p) => state.choices.includes(p.id))
     : matchPatients(heard.text, ctx.patients).map((hit) => hit.patient);
+  // "What was her last weight?" in the middle of Rekha's visit: Rekha.
+  const current = ctx.patients.find((p) => p.id === prior.draft?.values.patientId);
+  const candidates = !choosing && !named.length && current ? [current] : named;
   const field = choosing ? state.historyField : fieldOf(normalize(heard.text));
   const person = choosing ? pickChoice(heard.text, candidates) : candidates.length === 1 ? candidates[0] : undefined;
   const cancelled = choosing && heard.intent === "cancel";
@@ -211,7 +217,19 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     const mine = ctx.visits.filter((v) => v.patientId === person.id).sort((a, b) => b.createdAt - a.createdAt);
     if (action.kind === "birth" || action.kind === "newborn") {
       const record = person.newborn ?? (action.kind === "birth" ? action.record : undefined);
-      if (!record) return reply(SAY.unclear);
+      // "Geeta ka HBNC kab hai?" before any delivery is recorded: say so, and how to record it.
+      if (!record)
+        return reply({
+          text: each((_, l) =>
+            personName(l, person) +
+            " · " +
+            (l === "hi"
+              ? "अभी डिलीवरी दर्ज नहीं है। बोलिए: डिलीवरी कल अस्पताल में हुई।"
+              : l === "mr"
+                ? "अजून प्रसूतीची नोंद नाही."
+                : "No delivery recorded yet. Say: she delivered yesterday in hospital."),
+          ),
+        });
       const schedule = newbornSchedule(record);
       const due = schedule.find((v) => !v.done);
       if (action.kind === "birth" && !person.newborn) {
@@ -326,7 +344,7 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
   }
   // "Who is high risk?", "kitne referral baaki hain?": the open referrals.
   if (isQuestion && !hits.length && isRiskQuestion(s)) return reply(answerQuestion(s, ctx));
-  if (summary.test(s) && !history.test(s)) return { ...reply(dailySummary(ctx)), handover: true };
+  if ((summary.test(s) || sendReport(s)) && !history.test(s)) return { ...reply(dailySummary(ctx)), handover: true };
   if (next.test(s) || (locality && !hits.length && (isQuestion || isBriefing(s)))) {
     const number = locality && tokenize(locality[1])[0]?.num;
     const rows = worklist(ctx).filter(

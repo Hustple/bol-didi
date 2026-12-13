@@ -5,19 +5,36 @@ import type { Heard } from "../types";
 import type { FlowState, Outcome } from "./machine";
 import { question, QUIET_ON } from "./speech";
 
+/** A phrase word as the parser sees it: "नाव" and "naam" become the same word. */
+const word = (w: string) => tokenize(w)[0]?.sq ?? key(w);
+
 const QUIET = wordSet("chup", "quiet", "silent", "mute", "चुप");
 
-const HELP = wordSet("hello", "hi", "hey", "namaste", "namaskar", "help", "madad", "sahayata", "नमस्ते", "नमस्कार", "मदद", "हेलो", "हैलो");
+const HELP = wordSet("hello", "hi", "hey", "namaste", "namaskar", "help", "madad", "sahayata", "नमस्ते", "नमस्कार", "मदद", "मदत", "हेलो", "हैलो");
 const HELP_PHRASES: string[][] = [
   ["who", "are", "you"], ["what", "can", "you"], ["what", "do", "you"], ["how", "does", "this"], ["how", "to", "use"],
   ["kaun", "ho"], ["kya", "kar", "sakti"], ["kaise", "chalta"], ["कौन", "हो"], ["क्या", "कर", "सकती"],
+  ["your", "name"], ["tumhara", "naam"], ["तुम्हारा", "नाम"], ["तुझं", "नाव"], ["कशी", "आहेस"], ["कसे", "आहात"],
   ["how", "are", "you"], ["kaise", "ho"], ["कैसी", "हो"], ["कैसे", "हो"], ["kaun", "आहेस"], ["kaun", "आहात"], ["काय", "करू", "शकते"],
-].map((p) => p.map(key));
+].map((p) => p.map(word));
 
 const START_PHRASES: string[][] = [
   ["start", "over"], ["start", "again"], ["phir", "se"], ["fir", "se"], ["फिर", "से"],
   ["new", "visit"], ["nayi", "visit"], ["naya", "visit"], ["नई", "विजिट"], ["नया", "विजिट"], ["नवीन", "व्हिजिट"],
 ].map((p) => p.map(key));
+
+const REPEAT_PHRASES: string[][] = [
+  ["repeat"], ["say", "again"], ["say", "that", "again"], ["what", "did", "you", "say"], ["come", "again"], ["pardon"],
+  ["phir", "se", "bolo"], ["fir", "se", "bolo"], ["dobara", "bolo"], ["kya", "bola"], ["kya", "kaha"],
+  ["फिर", "से", "बोलो"], ["दोबारा", "बोलो"], ["क्या", "बोला"], ["क्या", "कहा"], ["रिपीट"],
+  ["पुन्हा", "सांगा"], ["पुन्हा", "सांग"], ["पुन्हा", "बोला"], ["काय", "म्हणालात"], ["काय", "म्हणाली"],
+].map((p) => p.map(word));
+
+/** "Repeat", "phir se bolo", "पुन्हा सांगा": say the last reply again. */
+export function isRepeat(text: string): boolean {
+  const sq = tokenize(text).map((t) => t.sq);
+  return sq.length <= 6 && REPEAT_PHRASES.some((p) => has(sq, p));
+}
 
 /** "Start over", "nayi visit": she wants a fresh visit. */
 export function isStartOver(text: string): boolean {

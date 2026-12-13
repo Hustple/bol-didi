@@ -98,6 +98,8 @@ const NAME_FILLER = wordSet(
 const LEADING_NOISE = wordSet(
   "haan", "han", "ha", "ji", "nahi", "nahin", "galat", "sahi", "theek", "ok", "yes", "no", "aur", "to", "accha", "acha",
   "हां", "हा", "जी", "नहीं", "नही", "गलत", "सही", "ठीक", "और", "तो", "अच्छा",
+  // "New visit for Lakshmi Rao": the words before her name.
+  "new", "naya", "nayi", "nai", "add", "record", "entry", "please", "नया", "नई", "नवीन", "एंट्री", "नवी",
 );
 
 const KEYWORDS = new Set<string>([
