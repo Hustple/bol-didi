@@ -55,6 +55,13 @@ export const CANON = {
   fever: "bukhar",
   dizzy: "chakkar",
   vomiting: "ulti",
+  // the Mother and Child Protection Card's danger signs
+  fits: "daure",
+  water: "paani", // with "leak" close by, the waters breaking
+  leak: "gir",
+  baby: "bachcha", // with "moving" and "no" or "less" close by, reduced fetal movement
+  moving: "hil",
+  less: "kam",
   // dates
   today: "aaj",
   tomorrow: "kal",

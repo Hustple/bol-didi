@@ -66,10 +66,23 @@ export function reconcile(rules: Extraction, llm: Extraction, ctx: RuleContext):
     out.symptoms = rules.symptoms;
     out.notSymptoms = rules.notSymptoms;
     out.confidence.symptoms = RULES_ONLY;
+  } else if (rules.symptoms?.length) {
+    // A symptom the rules heard is never dropped because the model missed it:
+    // bleeding or fits left out of the register is the worst mistake there is.
+    // Only the model's explicit "not this" outweighs it, and then she is asked.
+    const denied = new Set(llm.notSymptoms ?? []);
+    const missed = rules.symptoms.filter((s) => !(llm.symptoms ?? []).includes(s) && !denied.has(s));
+    if (missed.length) {
+      out.symptoms = [...(llm.symptoms ?? []), ...missed];
+      out.confidence.symptoms = Math.min(out.confidence.symptoms ?? 1, DISAGREED);
+    }
+    if (rules.symptoms.some((s) => denied.has(s))) out.confidence.symptoms = Math.min(out.confidence.symptoms ?? 1, DISAGREED);
   }
   if (llm.ifa === undefined && rules.ifa !== undefined) {
     out.ifa = rules.ifa;
     out.confidence.ifa = RULES_ONLY;
+  } else if (llm.ifa !== undefined && rules.ifa !== undefined && llm.ifa !== rules.ifa) {
+    out.confidence.ifa = Math.min(out.confidence.ifa ?? 1, DISAGREED);
   }
   return out;
 }

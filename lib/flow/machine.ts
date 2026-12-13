@@ -3,6 +3,7 @@ import type { Change } from "../data/work";
 import type { Attempt } from "../data/store";
 import { evaluateAlerts, isPlausible } from "../rules/alerts";
 import type { Checkin } from "../data/checkins";
+import { key } from "../extract/normalize";
 import { pickChoice } from "../extract/rules";
 import { HELP_LINE, isHelp, runCommand } from "./commands";
 import { alertLines, echo, question, readback, rejection, SAY, savedLine, trendLine, whichLine } from "./speech";
@@ -204,8 +205,13 @@ function advance(state: FlowState, draft: Draft, ctx: FlowContext, before: Line[
 
 function finalize(state: FlowState, draft: Draft, ctx: FlowContext, before: Line[]): Outcome {
   const v = draft.values;
-  if (!v.name) return askField(state, draft, "name");
   const alerts = evaluateAlerts(v);
+  if (!v.name) {
+    // A visit for no one can't be followed up, so it is never filed. Any
+    // danger is still said now: the referral can't wait for the name.
+    const status = { ...draft.status, name: "empty" as FieldStatus };
+    return askField({ ...state, retries: 0 }, { ...draft, status }, "name", [...before, ...alertLines(alerts), SAY.needName]);
+  }
   const known = v.patientId ? ctx.patients.find((p) => p.id === v.patientId) : undefined;
   const newPatient: Patient | undefined =
     !known && v.name
@@ -320,8 +326,27 @@ function fromChoosing(state: FlowState, heard: Heard, ctx: FlowContext): Outcome
   return askField({ ...back, asked: state.asked + 1 }, draft, "name");
 }
 
+/**
+ * A whole visit for a different woman, said before the last one was settled:
+ * her values must never be mixed into the other woman's record. A bare name
+ * correction ("nahi, naam Pooja Yadav hai") is not this.
+ */
+function otherWoman(draft: Draft, ex: Extraction): boolean {
+  const was = draft.values;
+  if (!was.name || (!ex.name && !(ex.nameChoices?.length))) return false;
+  const same = ex.patientId ? ex.patientId === was.patientId : !!ex.name && key(ex.name) === key(was.name);
+  if (same || (ex.nameChoices && was.patientId && ex.nameChoices.includes(was.patientId))) return false;
+  return FIELD_KEYS.filter((f) => f !== "name" && mentions(ex, f)).length >= 2;
+}
+
+function startOver(heard: Heard, ctx: FlowContext): Outcome {
+  const out = startVisit(heard, ctx);
+  return { ...out, say: [SAY.notSaved, ...out.say] };
+}
+
 function fromConfirming(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
   const draft = state.draft!;
+  if (otherWoman(draft, heard.extraction)) return startOver(heard, ctx);
   const ambiguous = heard.extraction.nameChoices ?? [];
   if (ambiguous.length > 1) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
@@ -360,6 +385,7 @@ function fromConfirming(state: FlowState, heard: Heard, ctx: FlowContext): Outco
 function fromAsking(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
   const draft = state.draft!;
   const field = state.pending!;
+  if (otherWoman(draft, heard.extraction)) return startOver(heard, ctx);
   const ambiguous = heard.extraction.nameChoices ?? [];
   if (ambiguous.length > 1) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
