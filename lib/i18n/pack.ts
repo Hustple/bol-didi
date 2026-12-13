@@ -372,6 +372,11 @@ export interface Pack {
   dueNone(day: string): string;
   dueSome(day: string, names: string[]): string;
   visitsToday(n: number): string;
+  /** "Who are you?", "help", "hello": what she can say. */
+  help: string;
+  noReferrals: string;
+  lastVisit(name: string, date: string): string;
+  noVisitYet(name: string): string;
   /**
    * The morning briefing ("aaj ka kaam batao") is dueSome/dueNone for today,
    * then these two, each said only when the list is not empty. Names are

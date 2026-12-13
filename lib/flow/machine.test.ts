@@ -110,7 +110,8 @@ describe("the visit conversation", () => {
     const h = harness();
     let out = h.say("Rekha Kumari paanchva mahina BP 15 by 95");
     expect(h.state().draft!.values.bp).toBeUndefined();
-    expect(spoken(out)).not.toContain("15");
+    // Said out loud as not right, never read back as her value.
+    expect(spoken(out)).toContain("सही नहीं लगता");
     out = h.say("haan");
     expect(h.state().pending).toBe("bp");
     expect(spoken(out)).toBe("बी पी कितना है?");
@@ -368,5 +369,54 @@ describe("which Sunita", () => {
     h.say("Sunita Devi, BP 120 by 80");
     expect(h.state().phase).toBe("confirming");
     expect(h.state().draft!.values.patientId).toBe("p1");
+  });
+});
+
+// What a mentor or a new ASHA says off-script, found by running messy
+// sentences through the app on 13 Dec 2026.
+describe("off-script sentences", () => {
+  const en = (out: Outcome) => out.say.map((l) => l.text.en).join(" ");
+
+  it.each(["hello", "help", "who are you", "what can you do", "aap kaun ho"])("%s gets the short guide, not a visit", (text) => {
+    const h = harness();
+    const out = h.say(text);
+    expect(en(out)).toMatch(/^I am Bol Didi/);
+    expect(h.state().phase).toBe("idle");
+  });
+
+  it("answers a question about one woman from her last visit", () => {
+    const h = harness();
+    const out = h.say("what is Pooja's BP");
+    expect(h.state().phase).toBe("idle");
+    expect(en(out)).toContain("Pooja Yadav, last visit");
+    expect(en(out)).toContain("142");
+  });
+
+  it("asks which Sunita before answering about her", () => {
+    const h = harness();
+    h.say("Sunita ka pichla BP kya tha");
+    expect(h.state().phase).toBe("choosing");
+    expect(h.state().choiceFor).toBe("lookup");
+    const out = h.say("Tola 2");
+    expect(en(out)).toMatch(/Sunita Devi/);
+    expect(h.state().phase).toBe("idle");
+  });
+
+  it.each(["who is high risk", "kitne referral baaki hain"])("%s lists the open referrals", (text) => {
+    const h = harness();
+    expect(en(h.say(text))).toContain("Pooja Yadav");
+  });
+
+  it("answers how many are due today from the due list", () => {
+    const h = harness();
+    expect(en(h.say("how many visits are due today"))).toContain("Sunita Devi");
+  });
+
+  it("says an impossible value is not right, next to the ones it keeps", () => {
+    const h = harness();
+    const out = h.say("Rekha Kumari, BP 300 by 20, 11th month, weight 500 kilo");
+    expect(en(out)).toContain("does not look right");
+    expect(h.state().draft!.values.bp).toBeUndefined();
+    expect(h.state().draft!.values.weight).toBeUndefined();
   });
 });

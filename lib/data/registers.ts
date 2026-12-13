@@ -65,6 +65,10 @@ const TODAY_WORDS = wordSet("aaj", "आज", "today");
 const DAY_AFTER_WORDS = wordSet("parson", "parso", "परसों", "परसो");
 const COUNT_WORDS = wordSet("kitne", "kitni", "kitna", "कितने", "कितनी", "कितना", "many");
 const DAY = wordSet("day", "din", "दिन");
+/** "How many are due today?" is about the due list, not about visits recorded. */
+const DUE_WORDS = wordSet("due", "baaki", "baki", "jaana", "jana", "pending", "बाकी", "जाना");
+/** "Who is high risk?", "Kitne referral baaki hain?" */
+const RISK_WORDS = wordSet("risk", "risky", "khatra", "khatre", "danger", "referral", "referrals", "refer", "referred", "रेफर", "रेफरल", "खतरा", "खतरे");
 const AFTER = wordSet("after", "baad", "बाद");
 
 /**
@@ -77,7 +81,13 @@ export function answerQuestion(text: string, ctx: { today: string; patients: Pat
   // "parson", or the English "day after tomorrow"
   const aboutDayAfter = sq.some((w, i) => DAY_AFTER_WORDS.has(w) || (DAY.has(w) && AFTER.has(sq[i + 1] ?? "")));
 
-  if (aboutToday && sq.some((w) => COUNT_WORDS.has(w))) {
+  if (sq.some((w) => RISK_WORDS.has(w))) {
+    const open = openReferrals(ctx);
+    if (!open.length) return { text: each((p) => p.noReferrals) };
+    return { text: each((p, l) => p.checkReferred(open.map((r) => personName(l, r.patient)))) };
+  }
+
+  if (aboutToday && sq.some((w) => COUNT_WORDS.has(w)) && !sq.some((w) => DUE_WORDS.has(w))) {
     const n = ctx.visits.filter((v) => v.date === ctx.today).length;
     return { text: each((p) => p.visitsToday(n)) };
   }
@@ -89,6 +99,11 @@ export function answerQuestion(text: string, ctx: { today: string; patients: Pat
 
   if (!due.length) return { text: each((p) => p.dueNone(label(p))) };
   return { text: each((p, l) => p.dueSome(label(p), due.map((r) => personName(l, r.patient)))) };
+}
+
+/** Women referred at their latest visit whose referral is not closed yet. */
+export function openReferrals(ctx: { today: string; patients: Patient[]; visits: Visit[] }): DueRow[] {
+  return dueList(ctx.patients, ctx.visits, ctx.today).filter((r) => r.lastVisit && needsReferral(r.lastVisit.alerts) && !r.lastVisit.referralClosed);
 }
 
 const WORK = wordSet("kaam", "work", "plan", "briefing", "schedule", "agenda", "काम", "प्लान");
@@ -110,7 +125,7 @@ export function briefing(ctx: { today: string; patients: Patient[]; visits: Visi
     .filter((f): f is typeof f & { patient: Patient } => !!f.patient);
   const due = rows.filter((r) => r.inDays === 0);
   const overdue = rows.filter((r) => r.inDays !== undefined && r.inDays < 0);
-  const referred = rows.filter((r) => r.lastVisit && needsReferral(r.lastVisit.alerts) && !r.lastVisit.referralClosed);
+  const referred = openReferrals(ctx);
   return {
     text: each((p, l) => {
       const names = (list: DueRow[]) => list.map((r) => personName(l, r.patient));
