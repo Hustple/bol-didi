@@ -30,7 +30,12 @@ export type SymptomCode =
   | "fever"
   | "dizziness"
   | "vomiting"
-  | "abdominal_pain";
+  | "abdominal_pain"
+  // Danger signs from the Mother and Child Protection Card (MoHFW): each one
+  // means the woman goes to hospital now.
+  | "convulsions"
+  | "leaking_water"
+  | "reduced_movement";
 
 export const SYMPTOM_CODES: SymptomCode[] = [
   "swelling",
@@ -41,6 +46,9 @@ export const SYMPTOM_CODES: SymptomCode[] = [
   "dizziness",
   "vomiting",
   "abdominal_pain",
+  "convulsions",
+  "leaking_water",
+  "reduced_movement",
 ];
 
 export interface BloodPressure {
@@ -88,6 +96,8 @@ export interface Heard {
   extraction: Extraction;
   /** Which reader produced the fields. */
   source: "rules" | "llm+rules";
+  /** What each reader made of it, for "How Didi decided". */
+  trace?: { rules: Extraction; llm?: Extraction; llmFailed?: boolean };
 }
 
 export type FieldStatus = "empty" | "heard" | "unsure" | "confirmed" | "pending";
@@ -111,7 +121,7 @@ export interface Patient {
 
 export type AlertLevel = "urgent" | "refer" | "advise";
 
-export type AlertCode = "bp_severe" | "bp_high_with_signs" | "bp_high" | "bleeding" | "fever" | "ifa_missed";
+export type AlertCode = "bp_severe" | "bp_high_with_signs" | "bp_high" | "bleeding" | "danger_sign" | "fever" | "ifa_missed";
 
 /** A danger rule that fired. The words are rendered per language from the code. */
 export interface Alert {
