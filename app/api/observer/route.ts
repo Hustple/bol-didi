@@ -7,8 +7,10 @@ export const maxDuration = 30;
 // Only the worker knows the preimage of the read capability. No credentials in URLs.
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const life = 3600;
-const url = process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+// Upstash's own variable names, or the ones Vercel sets when a Redis database
+// from its Marketplace is connected to the project.
+const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const memory = new Map<string, { value: string; until: number }>();
 async function command(op: string, key: string, value = "", ttl = life): Promise<string | null> {
   key = "bol:show:" + key;
