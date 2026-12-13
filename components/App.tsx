@@ -8,6 +8,7 @@ import { vault } from "@/lib/secure/vault";
 import { Registers } from "./Registers";
 import { RegisterSheet } from "./RegisterSheet";
 import { MeSheet } from "./MeSheet";
+import { Decided, type DecidedTurn } from "./Decided";
 import type { Profile } from "@/lib/profile";
 import { Wellbeing } from "./Wellbeing";
 import { CHECKIN_STORE, flaggedCheckins, loadCheckins, type Checkin } from "@/lib/data/checkins";
@@ -245,6 +246,9 @@ interface AppProps {
 
 export default function App({ profile, onProfile, onLock, onRestored }: AppProps) {
   const [meOpen, setMeOpen] = useState(false);
+  const [decided, setDecided] = useState<DecidedTurn | null>(null);
+  /** Which engine heard the sentence being handled, for "How Didi decided". */
+  const heardByRef = useRef<SttMode | "typed">("typed");
   const [boot, setBoot] = useState<Boot | null>(null);
   const [db, setDb] = useState<Db | null>(null);
   const [flow, setFlow] = useState<FlowState>(initialState);
@@ -557,6 +561,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           saveQuiet(true);
         }
         if (out.say.length) setLines(out.say);
+        setDecided({ heardBy: heardByRef.current, sttMs: stt, understandMs, heard: understood, values: out.saved ?? out.state.draft?.values ?? null });
 
         const speakFrom = performance.now();
         let speakMs: number | undefined;
@@ -582,6 +587,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
         // The reply window: the mic opens by itself for six seconds.
         const mode = sttMode();
+        heardByRef.current = mode;
         if (!out.listen || mode === "none") {
           setUi("idle");
           return;
@@ -633,6 +639,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     }
     const mine = interrupt();
     const mode = sttMode();
+    heardByRef.current = mode;
     if (mode === "none") {
       report(new SttError("unsupported"));
       return;
@@ -716,6 +723,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const submitText = useCallback(
     (text: string) => {
       if (!text.trim() || !bootRef.current) return;
+      heardByRef.current = "typed";
       const mine = interrupt();
       // On a phone the reply is at the top of the page: put the keyboard away and go there.
       if (window.matchMedia("(max-width: 959px)").matches) {
@@ -789,6 +797,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     const b = bootRef.current;
     if (!b) return;
     interrupt();
+    setDecided(null);
     const fresh = resetDb(b.today);
     dbRef.current = fresh;
     setDb(fresh);
@@ -975,6 +984,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                     ))}
                   </div>
                 )}
+                {decided && boot && shownLines.length > 0 && <Decided turn={decided} lang={uiLang} today={boot.today} />}
               </div>
             )}
             {!online && (

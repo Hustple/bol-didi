@@ -88,6 +88,8 @@ export interface Heard {
   extraction: Extraction;
   /** Which reader produced the fields. */
   source: "rules" | "llm+rules";
+  /** What each reader made of it, for "How Didi decided". */
+  trace?: { rules: Extraction; llm?: Extraction; llmFailed?: boolean };
 }
 
 export type FieldStatus = "empty" | "heard" | "unsure" | "confirmed" | "pending";
