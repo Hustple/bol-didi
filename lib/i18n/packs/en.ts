@@ -255,7 +255,7 @@ const en: Pack = {
     next: "Next",
     back: "Back",
     onbPinTitle: "Set a 4-digit PIN",
-    onbPinWhy: "Only you can open your women's records. They stay locked on this phone.",
+    onbPinWhy: "Only you can access your patient records. They stay protected on this phone.",
     pinAgain: "Enter the same PIN again",
     pinNew: "Enter a new 4-digit PIN",
     pinMismatch: "The PINs didn't match. Try again.",
