@@ -206,3 +206,13 @@ describe("other places, by voice", () => {
     expect(out.listen).toBe(true);
   });
 });
+
+describe("putting the app on the home screen", () => {
+  it("opens her details, where the install button is", () => {
+    expect(navCommand("install app")).toEqual({ to: "me" });
+    expect(navCommand("ऐप इंस्टॉल करो")).toEqual({ to: "me" });
+    expect(navCommand("add to home screen")).toEqual({ to: "me" });
+    // "Home screen" alone is still home.
+    expect(navCommand("home screen")).toEqual({ to: "back" });
+  });
+});

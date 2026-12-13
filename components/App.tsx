@@ -480,22 +480,6 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Keep the app on the phone so it opens and works with no network (production builds only).
-  useEffect(() => {
-    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then(async (reg) => {
-        await navigator.serviceWorker.ready;
-        // The files this first visit already loaded, so the next visit works offline too.
-        const urls = [location.pathname, ...performance.getEntriesByType("resource").map((r) => r.name)].filter((u) => !u.includes("/api/"));
-        (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ type: "cache", urls });
-      })
-      .catch(() => {
-        // No offline copy this time; the app still works online.
-      });
-  }, []);
-
   const hasRegister = !!db;
   // The page leaves room for the dock at whatever height it is drawn.
   useEffect(() => {
@@ -1075,6 +1059,22 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   useEffect(() => {
     navRef.current = applyNav;
   }, [applyNav]);
+
+  // Opened from a home-screen shortcut ("/?go=due"): that screen, once the register is open.
+  const launched = useRef(false);
+  useEffect(() => {
+    if (!db || !boot || launched.current) return;
+    launched.current = true;
+    const go = new URLSearchParams(location.search).get("go");
+    const nav: Nav | null =
+      go === "registers" ? { to: "registers" } :
+      go === "due" || go === "month" || go === "anc" ? { to: "registers", tab: go } :
+      go === "type" ? { to: "type" } : null;
+    if (!go) return;
+    history.replaceState(history.state, "", location.pathname);
+    // After the first paint, so the register is on the page to scroll to.
+    if (nav) requestAnimationFrame(() => applyNav(nav));
+  }, [applyNav, boot, db]);
 
   /** One step back. In a visit the conversation decides: a visit she has started dictating asks before it goes. */
   const back = useCallback(() => {

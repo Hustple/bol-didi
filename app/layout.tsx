@@ -12,10 +12,16 @@ import "@fontsource-variable/anek-malayalam/wdth.css";
 import "./globals.css";
 import "./worker.css";
 import { THEME_BOOT } from "@/lib/theme";
+import { Pwa } from "@/components/Pwa";
 
 export const metadata: Metadata = {
   title: "Bol Didi",
   description: "A voice register for ASHA health workers: speak the home visit in your own language, hear it read back, and it is filed into every register.",
+  applicationName: "Bol Didi",
+  // Added to an iPhone's home screen it opens full screen, the indigo header under the status bar.
+  appleWebApp: { capable: true, title: "Bol Didi", statusBarStyle: "black-translucent" },
+  // BP and weights are not phone numbers.
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
@@ -38,7 +44,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Pwa />
+      </body>
     </html>
   );
 }

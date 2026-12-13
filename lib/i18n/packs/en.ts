@@ -297,6 +297,7 @@ const en: Pack = {
     restoreFailed: "This copy could not be opened.",
     restorePin: "Enter the PIN this copy was saved with",
     install: "Put Bol Didi on my home screen",
+    installIos: "To put Bol Didi on your home screen: tap Share, then “Add to Home Screen”.",
     kbdTalk: "Hold Space to talk",
     kbdType: "/ to type",
     searchName: "Search by name",

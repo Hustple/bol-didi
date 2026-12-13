@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { install, installState, onInstallChange } from "@/lib/pwa";
 import { CheckIcon, CloseIcon } from "./icons";
 import { PinPad } from "./PinPad";
 import { PACKS, type Lang } from "@/lib/i18n";
@@ -24,18 +25,6 @@ interface Props {
 
 type Pin = null | "new" | "again" | "restore";
 
-interface InstallPrompt extends Event {
-  prompt: () => Promise<void>;
-}
-
-let deferredInstall: InstallPrompt | null = null;
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    deferredInstall = e as InstallPrompt;
-  });
-}
-
 /*
   "My details": her name and sub-centre (they head the register page for the
   ANM), the PIN lock, a copy of her records to keep, and putting the app on
@@ -43,6 +32,8 @@ if (typeof window !== "undefined") {
 */
 export function MeSheet({ mic, open, lang, profile, onProfile, onLock, onRestored, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** Whether the phone can put the app on its home screen, kept up to date while the sheet is open. */
+  const installable = useSyncExternalStore(onInstallChange, installState, () => "none" as const);
   const file = useRef<HTMLInputElement>(null);
   const t = PACKS[lang].ui;
   const [draft, setDraft] = useState(profile);
@@ -310,18 +301,12 @@ export function MeSheet({ mic, open, lang, profile, onProfile, onLock, onRestore
                 </section>
               )}
 
-              {deferredInstall && (
-                <button
-                  type="button"
-                  className="me-btn me-install"
-                  onClick={async () => {
-                    await deferredInstall?.prompt();
-                    deferredInstall = null;
-                  }}
-                >
+              {installable === "ready" && (
+                <button type="button" className="me-btn me-install" onClick={() => void install()}>
                   {t.install}
                 </button>
               )}
+              {installable === "ios" && <p className="me-install-ios">{t.installIos}</p>}
             </>
           )}
         </div>

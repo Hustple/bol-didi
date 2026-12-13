@@ -901,3 +901,13 @@
   background: #ffbf35;
   color: #171d4d;
 }
+
+/* iPhones have no install button: the Share menu steps, quietly, where the button would be. */
+.me-install-ios {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 0.95rem;
+}

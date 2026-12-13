@@ -297,6 +297,8 @@ export interface Ui {
   restoreFailed: string;
   restorePin: string;
   install: string;
+  /** iPhones have no install button: how to add it from the Share menu. */
+  installIos: string;
   kbdTalk: string;
   kbdType: string;
   searchName: string;

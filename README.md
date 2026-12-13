@@ -63,6 +63,12 @@ Say where to go. A sentence counts as a command only when it holds nothing but t
 
 Every on-screen label also works as a command in its own language. The header shows **Back** on every screen but home, the phone's back button does the same, and Esc does it on a computer. Each sheet has its own mic: it closes the sheet and listens.
 
+## Put it on the home screen
+
+Bol Didi installs as an app (a PWA). On Android, open it in Chrome and choose **Install app** from the menu, or **My details → Put Bol Didi on my home screen**; saying "install app" opens that page. On an iPhone, tap **Share → Add to Home Screen**. My details shows these steps on an iPhone.
+
+Installed, it opens in its own window without the browser bar, and it opens with no network: the service worker (`public/sw.js`) keeps the app on the phone from the first visit. On a weak signal it opens the kept copy after four seconds instead of waiting. Long-press the icon for shortcuts to the **Due list**, the **Registers** and **Type a visit**. The service worker runs in production builds only (`npm run build && npm start`, Docker, or Vercel).
+
 ## Try it in one minute
 
 1. Choose your language on first use. The language button at the top changes the screen and voice together. The **Speaking language** option inside that picker changes only the language you speak and hear, so the screen can stay in English while you speak Hindi or Tamil.
