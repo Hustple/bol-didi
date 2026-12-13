@@ -295,3 +295,99 @@ describe("off-script on the live app, before the finale", () => {
     expect(run(["did Pooja go to hospital"]).last).not.toMatch(/Is that right/);
   });
 });
+
+describe("off-script, second live round", () => {
+  const run = (lines: string[]) => {
+    const h = harness();
+    const outs = lines.map((l) => h.say(l));
+    return { h, outs, last: en(outs[outs.length - 1]) };
+  };
+
+  it("'New visit for Lakshmi Rao' is Lakshmi Rao, not 'New'", () => {
+    expect(run(["New visit for Lakshmi Rao, she is in her seventh month"]).h.state().draft!.values.name).toBe("Lakshmi Rao");
+    expect(read("नई विजिट लक्ष्मी राव, सातवां महीना").name).toBe("लक्ष्मी राव");
+  });
+
+  it("repeats the last reply in English, Hindi and Marathi, and changes nothing", () => {
+    for (const again of ["can you repeat that", "what did you say", "फिर से बोलो", "पुन्हा सांगा"]) {
+      const r = run(["Rekha Kumari, 6th month, BP 124 by 82", again]);
+      expect(r.last).toBe(en(r.outs[0]));
+      expect(r.h.state().phase).toBe("confirming");
+    }
+    expect(run(["start over"]).last).toMatch(/Say (her|their) name/);
+  });
+
+  it("'what was her last weight?' mid-visit answers for the woman in the visit", () => {
+    const r = run(["Rekha Kumari, 6th month, BP 124 by 82", "what was her last weight"]);
+    expect(en(r.outs[1])).toMatch(/^Rekha Kumari/);
+    expect(r.h.state().phase).toBe("confirming");
+  });
+
+  it("the report to the ANM by voice, and Marathi greetings", () => {
+    for (const ask of ["send the report to the ANM", "रिपोर्ट एएनएम को भेज दो", "अहवाल एएनएमला पाठव"]) {
+      expect(run([ask]).outs[0].handover).toBe(true);
+    }
+    for (const hello of ["दीदी कशी आहेस", "मदत", "what is your name"]) expect(run([hello]).last).toMatch(/^I am Bol Didi/);
+  });
+});
+
+describe("Marathi numbers said as words, with no network", () => {
+  it.each([
+    ["बीपी एकशे अठरा बाय शहात्तर", { sys: 118, dia: 76 }],
+    ["बीपी एकशे चाळीस बाय नव्वद", { sys: 140, dia: 90 }],
+    ["बीपी एकशे पंचवीस बाय ऐंशी", { sys: 125, dia: 80 }],
+  ])("%s", (text, bp) => expect(read(text).bp).toEqual(bp));
+  it("weight", () => {
+    expect(read("वजन एकसष्ट किलो").weight).toBe(61);
+    expect(read("वजन पंचावन्न किलो").weight).toBe(55);
+  });
+});
+
+it("asking for newborn visits before a delivery is recorded says so", () => {
+  const h = harness();
+  expect(en(h.say("गीता का एचबीएनसी कब है"))).toMatch(/Geeta Paswan · No delivery recorded yet/);
+});
+
+describe("off-script in Bengali, Telugu, Tamil, Gujarati, Kannada, Malayalam and Punjabi", () => {
+  const run = (lines: string[]) => {
+    const h = harness();
+    const outs = lines.map((l) => h.say(l));
+    return { h, outs, last: en(outs[outs.length - 1]) };
+  };
+
+  it.each(["নমস্কার", "তুমি কে", "నమస్కారం", "నువ్వు ఎవరు", "வணக்கம்", "நீ யார்", "નમસ્તે", "તું કોણ છે", "ನಮಸ್ಕಾರ", "ನೀನು ಯಾರು", "നമസ്കാരം", "നീ ആരാണ്", "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "ਤੁਸੀਂ ਕੌਣ ਹੋ"])(
+    "help: %s",
+    (text) => expect(run([text]).last).toMatch(/^I am Bol Didi/),
+  );
+
+  it.each(["কে ঝুঁকিতে আছে", "ఎవరు ప్రమాదంలో ఉన్నారు", "யார் ஆபத்தில் இருக்கிறார்கள்", "કોણ જોખમમાં છે", "ಯಾರು ಅಪಾಯದಲ್ಲಿದ್ದಾರೆ", "ആരാണ് അപകടത്തിൽ", "ਕੌਣ ਖ਼ਤਰੇ ਵਿੱਚ ਹੈ"])(
+    "who is at risk: %s",
+    (text) => expect(run([text]).last).toMatch(/Pooja Yadav/),
+  );
+
+  it.each(["পূজার গত বিপি কত ছিল", "పూజ గత బీపీ ఎంత", "பூஜாவின் கடைசி பிபி என்ன", "પૂજાનું છેલ્લું બીપી કેટલું હતું", "ಪೂಜಾ ಕೊನೆಯ ಬಿಪಿ ಎಷ್ಟು", "പൂജയുടെ അവസാന ബിപി എത്ര", "ਪੂਜਾ ਦਾ ਪਿਛਲਾ ਬੀਪੀ ਕੀ ਸੀ"])(
+    "her last BP: %s",
+    (text) => expect(run([text]).last).toMatch(/^Pooja Yadav.*142 over 92/),
+  );
+
+  it.each(["আবার বলো", "మళ్ళీ చెప్పు", "மீண்டும் சொல்லு", "ફરીથી કહો", "ಮತ್ತೆ ಹೇಳು", "വീണ്ടും പറയൂ", "ਦੁਬਾਰਾ ਦੱਸੋ"])("repeat: %s", (text) => {
+    const r = run(["Rekha Kumari, 6th month, BP 124 by 82", text]);
+    expect(r.last).toBe(en(r.outs[0]));
+  });
+
+  it("a Bengali visit with 'পা ফুলে গেছে' is a visit, not a referral update", () => {
+    const r = run(["রেখা কুমারী, সাত মাস, বিপি ১৪০ বাই ৯০, ওজন ৫৫ কেজি, পা ফুলে গেছে"]);
+    expect(r.h.state().phase).toBe("confirming");
+    expect(r.h.state().draft!.values.symptoms).toContain("swelling");
+  });
+
+  it("Kannada 'ಮಗು ಚಲಿಸುತ್ತಿಲ್ಲ' is the baby moving less", () => {
+    expect(read("ಗೀತಾ ಪಾಸ್ವಾನ್, ಮಗು ಚಲಿಸುತ್ತಿಲ್ಲ").symptoms).toContain("reduced_movement");
+  });
+});
+
+it("Bengali 'নয় মাস' is the ninth month; 'নয়' elsewhere is still 'not'", () => {
+  expect(read("গীতা পাসওয়ান, নয় মাস, খিঁচুনি হচ্ছে").month).toBe(9);
+  expect(read("গীতা পাসওয়ান, নয় মাসে").month).toBe(9);
+  expect(read("গীতা পাসওয়ান, সাত মাস, পা ফোলা নয়").symptoms ?? []).not.toContain("swelling");
+});

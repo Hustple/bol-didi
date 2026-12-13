@@ -48,16 +48,26 @@ const arrival = /गई|गयी|पहुंची|\b(gayi|gai|went|gone|reach
 const future = /जाएगी|जायेगी|जाना है|जाने वाली|पहुंचेगी|\b(will|plans?|going|jayegi|jaayegi|jana hai|tomorrow)\b/;
 const missed =
   /नहीं मिली|नही मिली|नहीं थी|नहीं है घर|घर पर नहीं|घर पे नहीं|ताला|मना किया|नहीं उठाया|दोबारा जाना|फिर जाना|\b(absent|not (at )?home|unavailable|locked|declined|refused|no answer|didn t answer|reschedule|revisit|nahi[n]? (mili|thi|uthaya)|mana kiya|dobara jana)\b/;
-const history = /पिछल|आखिरी|मागच|मागील|शेवटच|कितना था|कितना थी|इतिहास|पुरानी|\b(history|previous|last|pich\w*|pichh\w*|kitna tha|aakhri)\b/;
+const history = /पिछल|आखिरी|मागच|मागील|शेवटच|গত|শেষ|గత|చివరి|கடைசி|முந்தைய|છેલ્લ|ಕೊನೆಯ|ಹಿಂದಿನ|അവസാന|കഴിഞ്ഞ|ਪਿਛਲ|ਆਖਰੀ|कितना था|कितना थी|इतिहास|पुरानी|\b(history|previous|last|pich\w*|pichh\w*|kitna tha|aakhri)\b/;
 const pending = /अधूर|बाकी एंट्री|\b(incomplete|pending entries|adh[uo]+ri|fill pending)\b/;
 const summary = /हिसाब|सारांश|रिपोर्ट बनाओ|हैंडओवर|\b(hisa+b|summary|handover|daily report|day report|report banao)\b/;
+/** "Send the report to the ANM", "रिपोर्ट एएनएम को भेज दो", "अहवाल एएनएमला पाठव": the day's summary, ready to share. */
+const sendReport = (s: string) => /report|रिपोर्ट|अहवाल|हिसाब|hisab/.test(s) && /anm|एएनएम|भेज|bhej|send|share|पाठव|शेयर/.test(s);
 const next = /अगला घर|पहले किस|\b(next house|next home|agla ghar|who.s next|who is next)\b/;
-const ask = /कितन|कब|कौन|किसक|क्या|किती|कधी|कोण|काय|\b(when|who|how|what|which|where|kab|kitn\w*|kaun|kiske|kya)\b/;
+const ask = /कितन|कब|कौन|किसक|क्या|किती|कधी|कोण|काय|কী|কি |কত|ఏమిటి|ఎంత|என்ன|எவ்வளவு|શું|કેટલ|ಏನು|ಎಷ್ಟು|എന്ത്|എത്ര|ਕੀ|ਕਿੰਨ|\b(when|who|how|what|which|where|kab|kitn\w*|kaun|kiske|kya)\b/;
+/**
+ * Her words, and for Bengali to Malayalam also the parser's own words for them
+ * ("বিপি" is also "bp", "কে" is also "kaun"), so the checks below read every language.
+ */
+export function withCanon(text: string): string {
+  const s = normalize(text);
+  return /[\u0980-\u0D7F]/.test(s) ? s + " " + tokenize(text).map((t) => t.sq).join(" ") : s;
+}
 const translatedArrival = (s: string) => /[\u0980-\u0D7F]|गेली/.test(s) && tokenize(s).some((t) => t.sq === "gayi");
 
 /** A local work request needs neither a hosted extractor nor the patient roster sent to it. */
 export function localRequest(text: string) {
-  const s = normalize(text);
+  const s = withCanon(text);
   return (
     [
       ask,
@@ -65,6 +75,7 @@ export function localRequest(text: string) {
       missed,
       pending,
       summary,
+      /report|रिपोर्ट|अहवाल/,
       next,
       facility,
       /hbnc|newborn|नवजात|एचबीएनसी|delivery|delivered|gave birth|डिलीवरी|डिलिवरी|प्रसव|जन्म हुआ|new visit|नया विजिट|naya visit/,
@@ -86,7 +97,7 @@ function fieldOf(s: string): FieldKey | undefined {
 
 /** Distinguish a lookup from a dictated value such as "BP 120 by 80". */
 export function historyQuestion(text: string): boolean {
-  const s = normalize(text);
+  const s = withCanon(text);
   const asking = ask.test(s) || text.includes("?");
   return (
     (asking && (!!fieldOf(s) || history.test(s))) ||
@@ -117,10 +128,13 @@ export function historyLine(person: Patient, field: FieldKey | undefined, ctx: F
 export function interruptForHistory(state: FlowState, heard: Heard, ctx: FlowContext, idle: FlowState): Outcome {
   const prior = state.historyReturn ?? state;
   const choosing = state.historyReturn && !historyQuestion(heard.text);
-  const candidates = choosing
+  const named = choosing
     ? ctx.patients.filter((p) => state.choices.includes(p.id))
     : matchPatients(heard.text, ctx.patients).map((hit) => hit.patient);
-  const field = choosing ? state.historyField : fieldOf(normalize(heard.text));
+  // "What was her last weight?" in the middle of Rekha's visit: Rekha.
+  const current = ctx.patients.find((p) => p.id === prior.draft?.values.patientId);
+  const candidates = !choosing && !named.length && current ? [current] : named;
+  const field = choosing ? state.historyField : fieldOf(withCanon(heard.text));
   const person = choosing ? pickChoice(heard.text, candidates) : candidates.length === 1 ? candidates[0] : undefined;
   const cancelled = choosing && heard.intent === "cancel";
   if (!person && candidates.length > 1 && !cancelled) {
@@ -154,6 +168,7 @@ export function interruptForHistory(state: FlowState, heard: Heard, ctx: FlowCon
 
 export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest: FlowState): Outcome | null {
   const s = normalize(heard.text);
+  const q = withCanon(heard.text);
   const turn = state.work;
   const reply = (line: Line, work?: WorkTurn): Outcome => ({ state: { ...rest, work }, say: [line], listen: !!work });
   const cancel = () => reply({ text: each((_, l) => words(l).cancel) });
@@ -211,7 +226,19 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     const mine = ctx.visits.filter((v) => v.patientId === person.id).sort((a, b) => b.createdAt - a.createdAt);
     if (action.kind === "birth" || action.kind === "newborn") {
       const record = person.newborn ?? (action.kind === "birth" ? action.record : undefined);
-      if (!record) return reply(SAY.unclear);
+      // "Geeta ka HBNC kab hai?" before any delivery is recorded: say so, and how to record it.
+      if (!record)
+        return reply({
+          text: each((_, l) =>
+            personName(l, person) +
+            " · " +
+            (l === "hi"
+              ? "अभी डिलीवरी दर्ज नहीं है। बोलिए: डिलीवरी कल अस्पताल में हुई।"
+              : l === "mr"
+                ? "अजून प्रसूतीची नोंद नाही."
+                : "No delivery recorded yet. Say: she delivered yesterday in hospital."),
+          ),
+        });
       const schedule = newbornSchedule(record);
       const due = schedule.find((v) => !v.done);
       if (action.kind === "birth" && !person.newborn) {
@@ -318,7 +345,7 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     return person ? run(person, turn.action) : { state, say: [whichLine(candidates)], listen: true };
   }
   const hits = matchPatients(s, ctx.patients).map((h) => h.patient);
-  const isQuestion = heard.intent === "question" || heard.text.includes("?") || ask.test(s);
+  const isQuestion = heard.intent === "question" || heard.text.includes("?") || ask.test(q);
   const locality = s.match(/(?:टोला|tola)\s*(\d+|एक|दो|तीन|चार|ek|do|teen|char|one|two|three|four)/);
   // Match "why" as a word so "क्योंकि" (because) can explain a referral barrier.
   if (/(?:^| )(?:क्यों|kyu|kyun|kyon|why)(?: |$)/.test(s) && hits.length === 1) {
@@ -326,8 +353,8 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     return row ? reply({ text: each((_, l) => personName(l, row.patient) + " · " + reasons(row, l)) }) : reply(SAY.unclear);
   }
   // "Who is high risk?", "kitne referral baaki hain?": the open referrals.
-  if (isQuestion && !hits.length && isRiskQuestion(s)) return reply(answerQuestion(s, ctx));
-  if (summary.test(s) && !history.test(s)) return { ...reply(dailySummary(ctx)), handover: true };
+  if (isQuestion && !hits.length && isRiskQuestion(q)) return reply(answerQuestion(q, ctx));
+  if ((summary.test(s) || sendReport(s)) && !history.test(s)) return { ...reply(dailySummary(ctx)), handover: true };
   if (next.test(s) || (locality && !hits.length && (isQuestion || isBriefing(s)))) {
     const number = locality && tokenize(locality[1])[0]?.num;
     const rows = worklist(ctx).filter(
@@ -398,13 +425,17 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
       if (person) return run(person, action);
     }
   } else if (
-    (history.test(s) && (isQuestion || (!heard.extraction.bp && !heard.extraction.weight))) ||
-    (isQuestion && (fieldOf(s) || /referral|रेफरल/.test(s)))
+    (history.test(q) && (isQuestion || (!heard.extraction.bp && !heard.extraction.weight))) ||
+    (isQuestion && (fieldOf(q) || /referral|रेफरल/.test(s)))
   ) {
-    action = { kind: "history", field: fieldOf(s) };
+    action = { kind: "history", field: fieldOf(q) };
   } else if (/new visit|नई विजिट|नया विजिट|naya visit/.test(s)) {
     action = { kind: "start" };
-  } else if (facility.test(s) || translatedArrival(s) || /रेफरल|referral/.test(s)) {
+  } else if (
+    (facility.test(s) || translatedArrival(s) || /रेफरल|referral/.test(s)) &&
+    // "পা ফুলে গেছে" (her feet have swollen) in a dictated visit is not "she went".
+    !heard.extraction.bp && !heard.extraction.weight && !heard.extraction.month
+  ) {
     if (isQuestion || uncertain.test(s) || heard.intent === "skip") return reply(SAY.unclear);
     const status = /गाडी|वाहन|एंबुलेंस|एम्बुलेंस|transport|gaadi|gadi|vehicle|ambulance/.test(s)
       ? "transport"

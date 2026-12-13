@@ -39,6 +39,26 @@ const HINDI_LATIN: string[][] = [
   ["nabbe"], ["ikyanve", "ikyanbe"], ["banve", "banbe"], ["tiranve", "tiranbe"], ["chauranve", "chauranbe"], ["panchanve", "panchanbe", "pachanve"], ["chhiyanve"], ["sattanve", "sattanbe"], ["atthanve", "athanve"], ["ninyanve", "ninyanbe"],
 ];
 
+// Marathi, where it differs from Hindi (index is the value; empty where the
+// Hindi word is the same or the Marathi one clashes, as "तेरा" is "your" in Hindi).
+// Needs a native speaker's review.
+const MARATHI: string[][] = [
+  [], [], ["दोन"], [], [], [], ["सहा"], [], [], ["नऊ"],
+  ["दहा"], ["अकरा"], ["बारा"], [], ["चौदा"], ["पंधरा"], ["सोळा"], ["सतरा"], ["अठरा"], ["एकोणीस"],
+  ["वीस"], ["एकवीस"], ["बावीस"], ["तेवीस"], ["चोवीस"], ["पंचवीस"], ["सव्वीस"], ["सत्तावीस"], ["अठ्ठावीस", "अठ्ठाविस"], ["एकोणतीस"],
+  [], ["एकतीस"], [], ["तेहेतीस", "तेहतीस"], ["चौतीस"], ["पस्तीस"], [], ["सदतीस"], [], ["एकोणचाळीस"],
+  ["चाळीस"], ["एकेचाळीस", "एक्केचाळीस"], ["बेचाळीस"], ["त्रेचाळीस"], ["चव्वेचाळीस", "चौवेचाळीस"], ["पंचेचाळीस"], ["सेहेचाळीस", "शेहेचाळीस"], ["सत्तेचाळीस"], ["अठ्ठेचाळीस"], ["एकोणपन्नास"],
+  ["पन्नास"], ["एक्कावन्न", "एक्कावन"], ["बावन्न"], ["त्रेपन्न"], ["चोपन्न"], ["पंचावन्न", "पंचावन"], ["छप्पन्न"], ["सत्तावन्न"], ["अठ्ठावन्न"], ["एकोणसाठ"],
+  [], ["एकसष्ट"], ["बासष्ट"], ["त्रेसष्ट"], ["चौसष्ट"], ["पासष्ट"], ["सहासष्ट"], ["सदुसष्ट", "सडुसष्ट"], ["अडुसष्ट"], ["एकोणसत्तर"],
+  [], ["एक्काहत्तर"], ["बाहत्तर"], ["त्र्याहत्तर"], ["चौऱ्याहत्तर", "चौर्याहत्तर"], ["पंच्याहत्तर"], ["शहात्तर", "शाहत्तर"], ["सत्त्याहत्तर"], ["अठ्ठ्याहत्तर"], ["एकोणऐंशी"],
+  ["ऐंशी"], ["एक्याऐंशी"], ["ब्याऐंशी"], ["त्र्याऐंशी"], ["चौऱ्याऐंशी", "चौर्याऐंशी"], ["पंच्याऐंशी"], ["शहाऐंशी"], ["सत्त्याऐंशी"], ["अठ्ठ्याऐंशी"], ["एकोणनव्वद"],
+  ["नव्वद"], ["एक्याण्णव"], ["ब्याण्णव"], ["त्र्याण्णव"], ["चौऱ्याण्णव", "चौर्याण्णव"], ["पंच्याण्णव"], ["शहाण्णव"], ["सत्त्याण्णव"], ["अठ्ठ्याण्णव"], ["नव्व्याण्णव"],
+];
+/** Marathi hundreds, split into the parser's words: "एकशे अठरा" is "एक सौ अठरा". */
+const MARATHI_HUNDREDS: Record<string, string> = { "एकशे": "एक सौ", "शंभर": "सौ", "दोनशे": "दो सौ" };
+/** Bengali "নয়" is "nine" and also "is not": nine only right before "মাস" (month). */
+const BENGALI_NINE = normalize("নয়");
+
 const ENGLISH: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
@@ -75,6 +95,7 @@ function addNumber(word: string, v: number, src: Source) {
 
 HINDI_DEVANAGARI.forEach((words, v) => words.forEach((w) => addNumber(w, v, "hi")));
 HINDI_LATIN.forEach((words, v) => words.forEach((w) => addNumber(w, v, "hi")));
+MARATHI.forEach((words, v) => words.forEach((w) => addNumber(w, v, "hi")));
 Object.entries(ENGLISH).forEach(([w, v]) => addNumber(w, v, "en"));
 
 const ORDINAL_WORDS = new Map<string, number>();
@@ -151,9 +172,14 @@ export function tokenize(text: string): Tok[] {
   const norm = normalize(text);
   if (!norm) return [];
   // Words in other Indian languages become the parser's own words first.
-  const atoms = norm
-    .split(" ")
-    .flatMap((w) => canonical(w).split(" "))
+  const words = norm.split(" ");
+  const atoms = words
+    .flatMap((w, i) =>
+      (w === BENGALI_NINE && canonical(words[i + 1] ?? "") === "mahina"
+        ? "nau"
+        : (MARATHI_HUNDREDS[w] ?? canonical(w))
+      ).split(" "),
+    )
     .map(toAtom);
   const toks: Tok[] = [];
   const emit = (from: number, to: number, num: number) => {

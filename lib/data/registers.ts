@@ -85,8 +85,11 @@ const AFTER = wordSet("after", "baad", "बाद");
  * Handles whose home is due on a given day and how many visits are recorded.
  */
 /** "Who is high risk?", "kitne referral baaki hain?" */
+/** "At risk" in Bengali to Punjabi, as a stem: "ঝুঁকিতে", "ప్రమాదంలో", "ஆபத்தில்". */
+const RISK_STEMS = /ঝুঁকি|ঝুংকি|ঝুকি|বিপদ|ప్రమాద|ఆపద|ஆபத்|அபாய|જોખમ|ખતર|ಅಪಾಯ|അപകട|ਖ਼ਤਰ|ਖਤਰ/;
+
 export function isRiskQuestion(text: string): boolean {
-  return tokenize(text).some((t) => RISK_WORDS.has(t.sq));
+  return tokenize(text).some((t) => RISK_WORDS.has(t.sq)) || RISK_STEMS.test(text);
 }
 
 export function answerQuestion(text: string, ctx: { today: string; patients: Patient[]; attempts?: Attempt[]; visits: Visit[] }): Line {
@@ -95,7 +98,7 @@ export function answerQuestion(text: string, ctx: { today: string; patients: Pat
   // "parson", or the English "day after tomorrow"
   const aboutDayAfter = sq.some((w, i) => DAY_AFTER_WORDS.has(w) || (DAY.has(w) && AFTER.has(sq[i + 1] ?? "")));
 
-  if (sq.some((w) => RISK_WORDS.has(w))) {
+  if (sq.some((w) => RISK_WORDS.has(w)) || RISK_STEMS.test(text)) {
     const open = openReferrals(ctx);
     if (!open.length) return { text: each((p) => p.noReferrals) };
     return { text: each((p, l) => p.checkReferred(open.map((r) => personName(l, r.patient)))) };
