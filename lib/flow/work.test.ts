@@ -3,6 +3,7 @@ import { addVisit, closeReferral, seed } from "../data/store";
 import { applyChange, dailySummary, worklist } from "../data/work";
 import { dueList, monthlyReport } from "../data/registers";
 import { understand } from "../extract/understand";
+import { activityFor } from "../observer/worker";
 import { initialState, step } from "./machine";
 
 const today = "2026-12-13";
@@ -55,6 +56,28 @@ describe("field work", () => {
     await h.say("पूजा अस्पताल पहुंच गई है");
     expect((await h.say("हाँ")).closed?.visitId).toBe("s2");
     expect(h.db().visits.at(-1)?.referralClosed).toBeUndefined();
+  });
+
+  it("distinguishes a reason from a why question and shows only the matched referral", async () => {
+    const h = setup();
+    expect(activityFor(await h.say("पूजा क्यों"), h.db())).toBeNull();
+    const proposal = await h.say("पूजा अस्पताल नहीं जा पाई क्योंकि गाड़ी नहीं मिली");
+    const card = { kind: "referral", patient: "Pooja Yadav", status: "transport", date: h.db().visits[1].date };
+    expect(activityFor(proposal, h.db())).toEqual(card);
+    expect(h.db().visits[1].followups).toBeUndefined();
+    expect(activityFor(await h.say("हाँ"), h.db())).toEqual(card);
+    expect(h.db().visits[1].referralClosed).toBeUndefined();
+    await h.say("पूजा अस्पताल पहुंच गई");
+    expect(activityFor(await h.say("हाँ"), h.db())).toEqual({ ...card, status: "arrived" });
+    expect(h.db().visits[1].referralClosed).toBeDefined();
+  });
+
+  it("clears a cancelled missed visit and never invents a retry date", async () => {
+    const h = setup();
+    const miss = await h.say("सुनीता देवी घर पर नहीं मिली");
+    expect(activityFor(miss, h.db())).toEqual({ kind: "attempt", patient: "Sunita Devi", reason: "absent" });
+    expect(activityFor(await h.say("नहीं"), h.db())).toBeNull();
+    expect(h.db().attempts).toBeUndefined();
   });
 
   it("records a transport barrier separately", async () => {

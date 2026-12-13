@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { FIELD_KEYS, REQUIRED_FIELDS } from "@/lib/types";
-import { snapshot, registers, blank, type Snapshot } from "@/lib/observer/schema";
+import { snapshot, registerNames, blank, type Activity, type Snapshot } from "@/lib/observer/schema";
 import { AlertIcon, GlobeIcon, PersonIcon, FieldIcon, MicIcon, CheckIcon } from "@/components/icons";
 import styles from "./observer.module.css";
 
@@ -39,6 +39,72 @@ function Clock({ s }: { s: Snapshot }) {
     </b>
   );
 }
+function displayDate(date: string) {
+  const d = new Date(date + "T00:00:00Z");
+  return Number.isNaN(d.getTime())
+    ? date
+    : d.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+}
+
+function ActivityRecord({ card, phase, saved }: { card: Activity; phase: string; saved: boolean }) {
+  const rows = [["Patient", card.patient]];
+  if (card.kind === "attempt") {
+    const reasons = {
+      absent: "Not at home",
+      unreachable: "No answer",
+      declined: "Visit declined",
+      reschedule: "Rescheduling",
+    };
+    rows.push(
+      ["Reason", reasons[card.reason]],
+      [saved ? "Return visit" : "Proposed return", card.revisit ? displayDate(card.revisit) : "Date not set"],
+    );
+  } else {
+    const attendance = {
+      transport: "Not confirmed",
+      pending: "Not yet arrived",
+      planned: "Plans to go",
+      unreachable: "Unknown",
+      arrived: "Reached facility",
+    };
+    rows.push(["Referred on", displayDate(card.date)], ["Arrival", attendance[card.status]]);
+    if (card.status === "transport") rows.push(["Barrier", "Transport unavailable"]);
+    if (card.status === "unreachable") rows.push(["Contact", "No answer"]);
+    rows.push(["Referral", card.status !== "arrived" ? "Open" : saved ? "Closed" : "Awaiting closure"]);
+  }
+  return (
+    <div className={styles.scroll}>
+      <div className={styles.workStatus} role="status" data-saved={saved}>
+        {saved ? (
+          <>
+            <CheckIcon /> Saved on device
+          </>
+        ) : phase === "Save failed" ? (
+          "Save failed · Not recorded"
+        ) : phase === "Saving" ? (
+          "Saving…"
+        ) : (
+          "Awaiting confirmation"
+        )}
+      </div>
+      {rows.map(([label, value]) => (
+        <div key={label} className={styles.field}>
+          <span>{label}</span>
+          <strong key={value}>
+            {value}
+            {label === "Patient" && <small>Register</small>}
+          </strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Board({ s, connection }: { s: Snapshot; connection: string }) {
   const chat = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -47,6 +113,21 @@ function Board({ s, connection }: { s: Snapshot; connection: string }) {
   useEffect(() => {
     for (const el of [chat.current, log.current]) if (el) el.scrollTop = el.scrollHeight;
   }, [lastEvent, lastMessage]);
+  const card = s.activity;
+  const title =
+    card?.kind === "referral"
+      ? "Referral follow-up"
+      : card?.reason === "reschedule"
+        ? "Rescheduled visit"
+        : "Missed visit";
+  const hasRecord = FIELD_KEYS.some((k) => s.fields[k]) || !!s.validation;
+  function registerStatus(i: number) {
+    if (s.registers[i]) return s.registers[i];
+    if (s.end) return "No update";
+    const scheduled = card?.kind === "attempt" && card.revisit && (i === 1 || i === 3);
+    if (card ? i !== 0 && !scheduled : !hasRecord) return "No changes";
+    return s.phase === "Save failed" ? "Not saved" : "Awaiting save";
+  }
   const done = REQUIRED_FIELDS.filter((k) => s.fields[k]).length;
   const percent = (100 * done) / REQUIRED_FIELDS.length;
   return (
@@ -83,7 +164,7 @@ function Board({ s, connection }: { s: Snapshot; connection: string }) {
             {!s.chat.length && (
               <div className={styles.empty}>
                 <MicIcon size={32} />
-                <strong>{s.recording ? "Listening…" : "Waiting for a visit"}</strong>
+                <strong>{s.recording && connection === "Live" ? "Listening…" : "Ready for the first message"}</strong>
                 {connection === "Waiting"
                   ? "Opening the sample register…"
                   : "The worker’s words will appear here after each turn."}
@@ -100,38 +181,53 @@ function Board({ s, connection }: { s: Snapshot; connection: string }) {
         <section>
           <h2>
             <PersonIcon />
-            Visit record <b>{percent}%</b>
+            {card ? title : hasRecord ? "Pregnancy visit" : "Visit record"} {!card && hasRecord && <b>{percent}%</b>}
           </h2>
-          <div className={styles.progress}>
-            <div style={{ width: percent + "%" }} />
-          </div>
-          <div className={styles.scroll}>
-            <div className={styles.caption}>
-              {done} of {REQUIRED_FIELDS.length} required fields captured
+          {card ? (
+            <ActivityRecord card={card} phase={s.phase} saved={!!s.registers[0]} />
+          ) : !hasRecord ? (
+            <div className={styles.scroll}>
+              <div className={styles.empty} role="status">
+                <div className={styles.recordIcon}>
+                  <PersonIcon size={34} />
+                </div>
+                <strong>Waiting for a visit</strong>
+                Bol Didi will organise visit details here as the ASHA worker shares them.
+              </div>
             </div>
-            {FIELD_KEYS.map((k) => (
-              <div className={styles.field} key={k}>
-                <span>
-                  <FieldIcon field={k} />
-                  {names[k]}
-                </span>
-                {s.fields[k] ? (
-                  <strong key={s.fields[k]}>
-                    {s.previous[k] && <del>{s.previous[k]}</del>} {s.fields[k]}
-                  </strong>
-                ) : REQUIRED_FIELDS.includes(k) ? (
-                  <em>Missing</em>
-                ) : (
-                  <span>—</span>
+          ) : (
+            <>
+              <div className={styles.progress}>
+                <div style={{ width: percent + "%" }} />
+              </div>
+              <div className={styles.scroll}>
+                <div className={styles.caption}>
+                  {done} of {REQUIRED_FIELDS.length} required fields captured
+                </div>
+                {FIELD_KEYS.filter((k) => s.fields[k] || REQUIRED_FIELDS.includes(k)).map((k) => (
+                  <div className={styles.field} key={k}>
+                    <span>
+                      <FieldIcon field={k} />
+                      {names[k]}
+                    </span>
+                    {s.fields[k] ? (
+                      <strong key={s.fields[k]}>
+                        {s.previous[k] && <del>{s.previous[k]}</del>} <bdi>{s.fields[k]}</bdi>
+                        {s.sources[k] && <small>{s.sources[k]}</small>}
+                      </strong>
+                    ) : (
+                      <em>{s.registers[0] ? "Pending" : "Awaiting reply"}</em>
+                    )}
+                  </div>
+                ))}
+                {s.validation && (
+                  <div className={styles.validation} data-warn={s.validation.startsWith("Check")}>
+                    {s.validation}
+                  </div>
                 )}
               </div>
-            ))}
-            {s.validation && (
-              <div className={styles.validation} data-warn={s.validation.startsWith("Check")}>
-                {s.validation}
-              </div>
-            )}
-          </div>
+            </>
+          )}
         </section>
         <section>
           <h2>
@@ -151,21 +247,23 @@ function Board({ s, connection }: { s: Snapshot; connection: string }) {
               </div>
             ))}
           </div>
-          <aside data-alert={!!s.alerts.length}>
-            <strong>
-              <AlertIcon size={17} />
-              Clinical safety
-            </strong>
-            {s.alerts.length
-              ? s.alerts.map((a) => <p key={a}>{a}</p>)
-              : s.registers[0]
-                ? "No alerts triggered"
-                : "Checked when the visit is filed"}
-          </aside>
+          {!card && (
+            <aside data-alert={!!s.alerts.length}>
+              <strong>
+                <AlertIcon size={17} />
+                Clinical safety
+              </strong>
+              {s.alerts.length
+                ? s.alerts.map((a) => <p key={a}>{a}</p>)
+                : s.registers[0]
+                  ? "No alerts triggered"
+                  : "Checked when the visit is filed"}
+            </aside>
+          )}
         </section>
       </div>
       <footer>
-        {registers.map((r, i) => (
+        {registerNames(card).map((r, i) => (
           <div key={r} data-done={!!s.registers[i]}>
             <span key={s.registers[i]}>
               {s.registers[i] ? (
@@ -179,7 +277,7 @@ function Board({ s, connection }: { s: Snapshot; connection: string }) {
             </span>
             <div>
               <strong>{r}</strong>
-              <p>{s.registers[i] || (s.end ? "No update" : "Awaiting save")}</p>
+              <p>{registerStatus(i)}</p>
             </div>
           </div>
         ))}

@@ -320,7 +320,8 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
   const hits = matchPatients(s, ctx.patients).map((h) => h.patient);
   const isQuestion = heard.intent === "question" || heard.text.includes("?") || ask.test(s);
   const locality = s.match(/(?:टोला|tola)\s*(\d+|एक|दो|तीन|चार|ek|do|teen|char|one|two|three|four)/);
-  if (/क्यों|kyu|kyon|why/.test(s) && hits.length === 1) {
+  // Match "why" as a word so "क्योंकि" (because) can explain a referral barrier.
+  if (/(?:^| )(?:क्यों|kyu|kyun|kyon|why)(?: |$)/.test(s) && hits.length === 1) {
     const row = worklist(ctx).find((r) => r.patient.id === hits[0].id);
     return row ? reply({ text: each((_, l) => personName(l, row.patient) + " · " + reasons(row, l)) }) : reply(SAY.unclear);
   }

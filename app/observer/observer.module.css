@@ -207,6 +207,36 @@
   color: var(--mute);
   max-width: 240px;
 }
+.workStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: #814b06;
+  background: #fff3de;
+}
+.workStatus[data-saved="true"] {
+  background: #e4f6f1;
+  color: var(--teal);
+}
+.recordIcon {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #e4f6f1;
+  color: var(--teal);
+}
+.field strong small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
+}
 .empty strong {
   font-size: 19px;
   color: var(--ink);

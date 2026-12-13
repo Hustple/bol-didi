@@ -1,5 +1,5 @@
 import { presenting } from "./presentation";
-import { blank, registers, snapshot, type Snapshot } from "./schema";
+import { blank, registerNames, snapshot, type Activity, type Snapshot } from "./schema";
 import { FIELD_KEYS, REQUIRED_FIELDS, type FieldKey, type Heard } from "../types";
 import { alertText, fieldLabel, fieldValue } from "../flow/speech";
 import type { Outcome } from "../flow/machine";
@@ -18,6 +18,38 @@ const post = (action: string, writer: string, state?: Snapshot) =>
   });
 type Session = { writer: string; code: string; expires: number; data: Snapshot };
 const key = "boldidi.observer.worker";
+// Project only the matched display name and confirmed work intent. Never send the roster or IDs.
+export function activityFor(out: Outcome, db: Db): Activity | null {
+  const work = out.state.work ?? out.state.historyReturn?.work;
+  const change =
+    work?.kind === "confirm"
+      ? work.change
+      : out.closed
+        ? { kind: "close" as const, visitId: out.closed.visitId }
+        : out.change;
+  if (!change) return null;
+  const name = (id: string) => {
+    const p = db.patients.find((p) => p.id === id);
+    return (p?.nameEn || p?.name)?.slice(0, 180);
+  };
+  if (change.kind === "attempt") {
+    const { patientId, reason, revisit } = change.attempt;
+    const patient = name(patientId);
+    return patient ? { kind: "attempt", patient, reason, revisit } : null;
+  }
+  if (change.kind !== "follow" && change.kind !== "close") return null;
+  const visit = db.visits.find((v) => v.id === change.visitId);
+  const patient = visit && name(visit.patientId);
+  return visit && patient
+    ? {
+        kind: "referral",
+        patient,
+        date: visit.date,
+        status: change.kind === "close" ? "arrived" : change.status,
+      }
+    : null;
+}
+
 export class WorkerFeed {
   private session?: Session;
   private busy = false;
@@ -38,7 +70,8 @@ export class WorkerFeed {
     try {
       if (this.embedded && (parent.location.origin !== location.origin || parent.location.pathname !== "/demo")) return;
       const saved = JSON.parse(sessionStorage.getItem(this.storageKey) ?? "null");
-      if (saved?.expires > Date.now() && snapshot.safeParse(saved.data).success) this.session = saved;
+      const restored = snapshot.safeParse(saved?.data);
+      if (saved?.expires > Date.now() && restored.success) this.session = { ...saved, data: restored.data };
       if (this.embedded && !this.session)
         this.session = { writer: crypto.randomUUID(), code: "", expires: Date.now() + 3600000, data: blank(this.lang) };
       this.pulse = window.setInterval(() => {
@@ -177,7 +210,7 @@ export class WorkerFeed {
       this.begin(s);
       s.chat.push({ who: voice ? "ASHA · Voice" : tapped ? "ASHA · Tap" : "ASHA · Text", text: text.slice(0, 2400) });
       this.log(s, voice ? "Transcription received" : tapped ? "Answer tapped" : "Text received", ms);
-      if (voice && engine==="local") this.log(s,"Offline transcription · on device");
+      if (voice && engine === "local") this.log(s, "Offline transcription · on device");
       if (detected) {
         const codes: Record<string, string> = {
           hin: "Hindi",
@@ -197,12 +230,12 @@ export class WorkerFeed {
       s.phase = "Processing";
     });
   }
-  result(out: Outcome, heard: Heard, ms: number, checks: FieldKey[] | undefined, provider?: number) {
+  result(out: Outcome, heard: Heard, ms: number, checks: FieldKey[] | undefined, db: Db, provider?: number) {
     this.update((s) => {
       if (out.restarted) {
         const last = s.chat.slice(-1);
-        Object.assign(s, blank(this.lang), {seq:s.seq, start:Date.now(),chat:last});
-        this.log(s,"New patient · previous draft not saved");
+        Object.assign(s, blank(this.lang), { seq: s.seq, start: Date.now(), chat: last });
+        this.log(s, "New patient · previous draft not saved");
       }
       if (provider !== undefined) this.log(s, "Model response", provider);
       const ex = FIELD_KEYS.filter((k) => heard.extraction[k] !== undefined);
@@ -221,19 +254,42 @@ export class WorkerFeed {
             : out.state.phase === "idle"
               ? "Ready"
               : "In progress";
+      const card = activityFor(out, db);
+      if (card) {
+        const saving = !!(out.change || out.closed);
+        s.phase = saving ? "Saving" : "Confirming";
+        if (!s.activity) this.log(s, "Patient identified · " + card.patient);
+        if (saving || !s.activity)
+          this.log(
+            s,
+            (card.kind === "attempt" ? "Visit attempt" : "Referral update") +
+              (saving ? " confirmed" : " awaiting confirmation"),
+          );
+      }
+      s.activity = card;
       if (!out.saved) {
-        const warnings = out.say.filter(l=>l.tone==="alert" || l.tone==="advise");
-        if(warnings.length) {
-          s.alerts = warnings.map(l=>l.text.en.slice(0,800));
-          this.log(s,"Safety alerts · "+warnings.length,undefined,true);
-        } else if(!v || checks) s.alerts=[];
+        const warnings = out.say.filter((l) => l.tone === "alert" || l.tone === "advise");
+        if (warnings.length) {
+          s.alerts = warnings.map((l) => l.text.en.slice(0, 800));
+          this.log(s, "Safety alerts · " + warnings.length, undefined, true);
+        } else if (!v || checks) s.alerts = [];
       }
       if (!v) {
         s.fields = {};
         s.previous = {};
+        s.sources = {};
         s.validation = "";
         return;
       }
+      const speaker = s.chat.at(-1)?.who;
+      const source =
+        speaker === "ASHA · Voice"
+          ? "Voice"
+          : speaker === "ASHA · Tap"
+            ? "Tap"
+            : speaker === "ASHA · Text"
+              ? "Text"
+              : undefined;
       for (const k of FIELD_KEYS) {
         const val = fieldValue(k, v)?.en?.slice(0, 180),
           old = s.fields[k];
@@ -243,8 +299,15 @@ export class WorkerFeed {
         }
         if (k === "name" && val && old !== val)
           this.log(s, (v.patientId ? "Patient identified · " : "Name captured · ") + val);
-        if (val) s.fields[k] = val;
-        else delete s.fields[k];
+        if (val) {
+          s.fields[k] = val;
+          if (!out.saved && k === "name" && v.patientId) s.sources[k] = "Register";
+          else if (!out.saved && old !== val) s.sources[k] = source;
+        } else {
+          delete s.fields[k];
+          delete s.sources[k];
+          delete s.previous[k];
+        }
       }
       if (checks) {
         s.validation = checks.length ? "Check " + checks.map(label).join(", ") : "Entered values checked";
@@ -264,8 +327,13 @@ export class WorkerFeed {
       const row = dueList(db.patients, db.visits, today, db.attempts).find((r) => r.patient.id === id);
       const mark = (i: number, value: string) => {
         s.registers[i] = value;
-        this.log(s, registers[i] + " · " + value);
+        this.log(s, registerNames(s.activity)[i] + " · " + value);
       };
+      if (s.activity?.kind === "referral") {
+        mark(0, out.closed ? "Referral closed" : "Follow-up saved");
+      } else if (s.activity?.kind === "attempt") {
+        mark(0, "Attempt saved");
+      }
       if (v) {
         s.alerts = v.alerts.map((a) => alertText(a).en.slice(0, 800));
         this.log(
@@ -275,7 +343,10 @@ export class WorkerFeed {
           !!s.alerts.length,
         );
         if (c?.kind === "amend") {
-          for (const k of FIELD_KEYS) s.fields[k] = fieldValue(k, v)?.en;
+          for (const k of FIELD_KEYS) {
+            s.fields[k] = fieldValue(k, v)?.en;
+            s.sources[k] = k === c.field ? "Updated" : "Register";
+          }
           this.log(s, label(c.field) + " updated");
         }
         mark(0, "Visit saved");

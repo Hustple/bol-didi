@@ -605,7 +605,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           newId,
           checkins: checkinsRef.current,
         });
-        if (current.demo) feed.result(out,understood,understandMs,checks,provider);
+        if (current.demo) feed.result(out,understood,understandMs,checks,current,provider);
         // What this turn taught: a corrected name, or a phrase explained by her next answer.
         const taught = learnFromTurn(state, out.state, text, missedRef.current, current.patients, Date.now());
         missedRef.current = taught.missed;
