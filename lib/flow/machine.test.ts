@@ -282,7 +282,8 @@ describe("closing a referral by voice", () => {
   it("closes Pooja's referral, and the morning briefing stops naming her", () => {
     const h = harness();
     expect(spoken(h.say("aaj ka kaam batao"))).toContain("पूजा यादव");
-    const out = h.say("Pooja PHC gayi thi");
+    expect(h.say("Pooja PHC gayi thi").closed).toBeUndefined();
+    const out = h.say("haan");
     expect(out.closed).toBeDefined();
     expect(spoken(out)).toBe("ठीक है। पूजा यादव का रेफ़रल पूरा हुआ।");
     expect(h.state().phase).toBe("idle");
@@ -293,6 +294,7 @@ describe("closing a referral by voice", () => {
   it("says when there is nothing to close", () => {
     const h = harness();
     h.say("Pooja PHC gayi thi");
+    h.say("haan");
     expect(spoken(h.say("Pooja PHC gayi thi"))).toContain("कोई रेफ़रल बाकी नहीं");
     expect(spoken(h.say("Rekha Kumari hospital gayi thi"))).toContain("रेखा कुमारी का कोई रेफ़रल बाकी नहीं");
   });

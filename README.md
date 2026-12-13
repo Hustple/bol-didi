@@ -22,6 +22,25 @@ It starts with no `.env` file and no API keys. Without them it runs in browser v
 
 > **Keys are recommended.** Browser voice mode is a fallback. It understands the other languages through a fixed word list, and it can only speak a language the device has a voice for. With `ANTHROPIC_API_KEY` and `ELEVENLABS_API_KEY` set, free speech in all ten languages is transcribed and understood far more reliably, and every reply is spoken in a natural voice. That is the experience the app is built for. See [Two voice modes](#two-voice-modes) to set them up.
 
+## Try the daily worklist
+
+On first use choose **Sample data** for the six fictional women, or **My register** for an empty register. Existing local registers stay in place. Use fictional records for demos.
+
+| Say or type | Result |
+| --- | --- |
+| आज का काम बताओ | Hear open follow-ups, scheduled visits and incomplete work. |
+| टोला दो में किसके घर जाना है? | Filter the worklist by numbered locality. |
+| सुनीता की पिछली रिपोर्ट बताओ | Choose a Sunita, then ask about a field or say “नया विजिट शुरू करो”. |
+| सुनीता देवी घर पर नहीं मिली, कल दोबारा जाना है | Confirm an attempt and move the visit to tomorrow. |
+| पूजा अस्पताल नहीं गई, गाड़ी नहीं मिली | Record a transport barrier. The referral stays open. |
+| पूजा अस्पताल पहुंच गई | Confirm arrival against the original referral. Arrival does not establish treatment. |
+| अधूरी एंट्री पूरी करो | Give a missing value, review the dated entry and confirm the amendment. |
+| आज का हिसाब बताओ | Preview aggregate counts. Sharing requires a separate action. |
+
+Work commands prioritize Hindi, Hinglish and English. Use the localized worklist buttons in other languages. In quiet mode the answers stay on screen. After an online load of the production build, the cached app can show records and accept typed entries offline. Browser speech recognition may require a connection.
+
+For the routine newborn scheduling demo, say “गीता पासवान की कल अस्पताल में डिलीवरी हुई” and confirm. Ask “Geeta HBNC” for dates or “Geeta HBNC done” to confirm the oldest due milestone. One routine birth per enrolled woman is supported, today or yesterday, with the birth date counted as day one. The schedule uses [NHM HBNC visit days](https://nhm.gov.in/images/pdf/communitisation/asha/Orders-Guidelines/HBNC_Operational_Guidelines_English.pdf). Special discharge schedules, clinical assessments and multiple births are outside this demo. Verify local programme guidance before field use.
+
 ## Try it in one minute
 
 1. The screen is in English. The pill at the top right changes the **app language**: everything on screen switches to that one language. The **Speak in** button beside the mic changes only the language you speak and hear, so the screen can stay in English while you speak Hindi or Tamil.
@@ -115,8 +134,8 @@ npm test        # parser, rules and conversation tests
 
 - **Not clinical guidance.** The thresholds are illustrative. A deployment must take them from the programme's own antenatal protocol.
 - **Not connected to any government system.** The register views mirror the paper formats; nothing is submitted anywhere.
-- **Not real patient data.** The five women are fictional and visits are stored only in the browser's local storage.
-- **One visit type.** Antenatal visits. Newborn and immunisation visits, Bhojpuri and Urdu, and offline queueing are next.
+- **Not real patient data.** The six sample women are fictional and visits are stored only in the browser's local storage.
+- **Clinical records cover ANC.** HBNC supports scheduling and completion only. Immunisation records are outside this demo.
 - **Without keys, the other languages rely on a word list.** It covers the words a visit needs, and every language passes the same tests, but free speech in Tamil or Malayalam is read more reliably with the Anthropic key set.
 - **Browser voice mode needs Chrome and a connection**, because Chrome's speech recognition runs on a remote service. Firefox has none; use the sample lines there. Not every device has a voice for every language: without one, replies are shown as text.
 - **In hosted mode, audio and transcripts go to ElevenLabs and Anthropic.** That needs consent and a data agreement before any real use.

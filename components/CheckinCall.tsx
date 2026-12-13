@@ -39,7 +39,9 @@ export function CheckinCall() {
       // register itself may be locked with the ASHA's PIN.
       const id = q.get("p");
       const name = q.get("n");
-      const known = vault.state === "plain" ? loadDb(todayIso()).patients.find((p) => p.id === id) : undefined;
+      let known: Patient | undefined;
+      try { if (vault.state === "plain") known = loadDb()?.patients.find((p) => p.id === id); }
+      catch { setPatient(null); return; }
       setPatient(known ?? (id && name ? { id, name, nameEn: name, village: "" } : null));
     });
     return () => speaker.current?.cancel();

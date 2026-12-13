@@ -1,3 +1,4 @@
+import type { Newborn } from "./data/newborn";
 import type { Text } from "./i18n/langs";
 
 export type FieldKey =
@@ -93,6 +94,7 @@ export interface Heard {
 export type FieldStatus = "empty" | "heard" | "unsure" | "confirmed" | "pending";
 
 export interface Patient {
+  newborn?: Newborn;
   id: string;
   /** Devanagari, as the register shows it. */
   name: string;
@@ -135,6 +137,8 @@ export interface Visit extends VisitValues {
   pendingFields: FieldKey[];
   transcript: string[];
   /** Set when the ASHA confirmed a referred woman reached the facility. */
+  amendments?: { at: number; field: FieldKey; value: VisitValues }[];
+  followups?: { at: number; status: "transport" | "pending" | "planned" | "unreachable" }[];
   referralClosed?: { date: string; how: "voice" | "tap" };
 }
 

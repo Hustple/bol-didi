@@ -1432,7 +1432,7 @@ ol {
 .quiet-pill:focus-visible { outline: 3px solid var(--haldi); outline-offset: 2px; }
 
 /* Large answers after a reply the app couldn't use: one tap, same words as speech. */
-.big { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--haldi-soft); }
+.big { order: 2; margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--haldi-soft); }
 .big-title { margin: 0 0 10px; font-weight: 650; color: var(--ink); }
 .big-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 10px; }
 .big-grid[data-many] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -2680,3 +2680,30 @@ html:not(:lang(en)) .field-value {
   .col-record > .running { grid-column: 1 / -1; max-width: 1360px; }
   .col-record > :not(.card):not(.books):not(.running) { grid-column: 1 / -1; }
 }
+
+.work-panel {
+  order: 2;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 18px;
+  padding: 14px;
+  border: 1px solid var(--rule);
+  margin-block: 12px;
+}
+.work-panel details { border-top: 1px solid var(--rule); margin-top: 10px; }
+.work-panel summary { padding: 12px 6px 4px; cursor: pointer; }
+.work-panel summary span { display: block; color: var(--muted); font-size: .94em; }
+.work-panel details[data-priority=true] summary span { color: var(--danger); font-weight: 600; }
+.work-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 4px; }
+.work-actions button {
+  color: var(--indigo-ink); background: var(--indigo-soft);
+  padding: 9px 14px; min-height: 46px; border-radius: 14px;
+  border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer;
+}
+.work-actions button:hover { border-color: currentColor; }
+.work-panel > .work-actions > button:first-child { background: var(--indigo); color: white; }
+.day-report p { white-space: pre-line; line-height: 1.6; }
+.day-report textarea { width: 100%; }
+.work-start { max-width: 32rem; margin: 12vh auto; padding: 24px; }
+.work-error { color: var(--danger); font-weight: 600; }
+.demo-marker { font-size: .85rem; font-weight: 600; align-self: flex-start; }

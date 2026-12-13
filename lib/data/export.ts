@@ -27,8 +27,8 @@ export function sheetRows(db: Db, month: string): SheetRow[] {
 }
 
 /** Visits recorded after the last time she sent the page. */
-export function unsentCount(db: Db, sentAt: number | undefined): number {
-  return db.visits.filter((v) => v.createdAt > (sentAt ?? 0)).length;
+export function unsentCount(db: Db, sentAt: number | undefined, month?:string): number {
+  return db.visits.filter((v) => (!month || v.date.startsWith(month)) && Math.max(v.createdAt, v.amendments?.at(-1)?.at ?? 0) > (sentAt ?? 0)).length;
 }
 
 /** One cell's text, the same on paper and in the message. */

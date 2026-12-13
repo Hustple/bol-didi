@@ -141,7 +141,8 @@ describe.each(LANGS)("language %s", (lang) => {
 
   it("closes Pooja's referral by voice", () => {
     const h = harness();
-    const out = h.say(s.closeReferral);
+    expect(h.say(s.closeReferral).closed).toBeUndefined();
+    const out = h.say(s.yes);
     expect(out.closed).toBeDefined();
     expect(h.state().phase).toBe("idle");
   });

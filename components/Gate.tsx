@@ -38,6 +38,7 @@ export function Gate() {
   const [step, setStep] = useState<Step>("lang");
   const [firstPin, setFirstPin] = useState("");
   const [error, setError] = useState<string | undefined>();
+  const [blocked,setBlocked] = useState(false);
   const [wait, setWait] = useState(0);
   const [forgot, setForgot] = useState(false);
   const [session, setSession] = useState(0);
@@ -50,7 +51,8 @@ export function Gate() {
       const l = savedLang();
       setLang(l);
       setProfile(p);
-      const mode = vault.refresh();
+      try { vault.refresh(); } catch { setBlocked(true); return; }
+      const mode = vault.state;
       if (mode === "locked") setDoor("locked");
       else if (!p.onboarded) setDoor("onboard");
       else setDoor("open");
@@ -141,6 +143,7 @@ export function Gate() {
     setProfile(p);
   }, []);
 
+  if (blocked) return <main className="door" role="alert">{lang==="hi"?"रजिस्टर के लिए ब्राउज़र में स्टोरेज चालू करें।":"Enable browser storage to open the register."}</main>;
   if (door === "loading") return <div className="door door-blank" />;
 
   if (door === "open") {
@@ -274,7 +277,8 @@ export function Gate() {
                 return;
               }
               setError(undefined);
-              await vault.setPin(pin);
+              try { await vault.setPin(pin); }
+              catch { setError(lang==="hi"?"पिन सेव नहीं हुआ।":"PIN could not be saved."); setStep("pin"); return; }
               finish(profile);
             }}
           />
