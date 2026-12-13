@@ -45,7 +45,7 @@ export function browserVoices(): Promise<Set<Lang>> {
   });
 }
 
-export function createSpeaker(hostedVoice: () => boolean): Speaker {
+export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => void): Speaker {
   let run = 0;
   let audio: HTMLAudioElement | null = null;
   let wake: (() => void) | null = null;
@@ -136,7 +136,10 @@ export function createSpeaker(hostedVoice: () => boolean): Speaker {
         }
         if (i === 0) onStart?.();
         if (url) await playClip(url);
-        else await speakBrowser(lines[i], lang, mine);
+        else {
+          if (clips) onFallback?.();
+          await speakBrowser(lines[i], lang, mine);
+        }
       }
     },
     cancel() {

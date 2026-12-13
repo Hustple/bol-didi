@@ -68,7 +68,7 @@ describe("the visit conversation", () => {
     expect(h.state().phase).toBe("saved");
     expect(out.listen).toBe(false);
     expect(out.say[0].text.hi).toBe("ध्यान दें दीदी। बी पी ज़्यादा है और सूजन है। आज ही पी एच सी रेफर करें।");
-    expect(out.say.at(-1)!.text.hi).toBe("सुनीता देवी की विजिट दर्ज हो गई।");
+    expect(out.say.at(-1)!.text.hi).toBe("सुनीता देवी की जानकारी सेव हो गई।");
 
     const visit = out.saved!;
     expect(visit.patientId).toBe("p1");

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+
 import { CheckIcon, FieldIcon } from "./icons";
 import { PACKS, shortDate, type Lang } from "@/lib/i18n";
 import { fieldValue } from "@/lib/flow/speech";
@@ -27,15 +27,9 @@ const ORDER: FieldKey[] = ["name", "month", "bp", "weight", "ifa", "symptoms", "
 export function VisitCard({ draft, asking, saved, today, lang, previousBp, onSpeak }: Props) {
   const p = PACKS[lang];
   const t = p.ui;
-  const grid = useRef<HTMLDivElement>(null);
+
   const status = (f: FieldKey): FieldStatus => draft?.status[f] ?? "empty";
   const filled = FIELD_KEYS.filter((f) => ["heard", "unsure", "confirmed"].includes(status(f))).length;
-
-  // On a phone the mic dock covers the bottom of the screen, so bring the
-  // field being asked about into view.
-  useEffect(() => {
-    if (asking) grid.current?.querySelector("[data-asking]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [asking]);
 
   return (
     <article className="card" data-saved={saved || undefined} aria-label={t.visitTitle}>
@@ -58,7 +52,8 @@ export function VisitCard({ draft, asking, saved, today, lang, previousBp, onSpe
         )}
       </header>
 
-      <div className="fields" ref={grid}>
+      <p className="listen-tip">{t.tapToHear}</p>
+      <div className="fields">
         {ORDER.map((field) => {
           const st = status(field);
           const value = draft ? fieldValue(field, draft.values)?.[lang] : undefined;

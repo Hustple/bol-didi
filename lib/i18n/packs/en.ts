@@ -42,7 +42,7 @@ const en: Pack = {
   echo: (parts) => `Noted, ${parts.join(", ")}.`,
 
   ask: {
-    name: "Whose visit is this? Say her name.",
+    name: "Who did you visit? Say their name.",
     month: "Which month of pregnancy is she in?",
     bp: "What is her BP?",
     weight: "What is her weight?",
@@ -132,8 +132,8 @@ const en: Pack = {
     thinking: "Writing it down…",
     speaking: "Speaking. Tap the mic to cut in.",
     sayVisit: "Hold the mic and say the visit",
-    sayYesNo: "Hold the mic and say yes or no",
-    sayAnswer: "Hold the mic and answer",
+    sayYesNo: "Say yes or no",
+    sayAnswer: "Tap the mic to answer",
     replay: "Hear again",
     holdToSpeak: "Hold to speak",
     stopListening: "Stop listening",
@@ -141,7 +141,7 @@ const en: Pack = {
     typePlaceholder: "Sunita Devi, 7th month, BP 150 over 95…",
     send: "Send",
 
-    tryTitle: "Try without a mic",
+    tryTitle: "See examples",
     tryNote: "Tap a line to send it through the same flow as speech.",
     tryVisit: "Sunita's visit, with high BP and swelling",
     tryComplete: "Rekha's visit, with nothing left out",
@@ -167,7 +167,7 @@ const en: Pack = {
     problemNoMic: "No microphone was found on this device.",
     problemNetwork: "The speech service could not be reached. Try again when you are online.",
     problemUnsupported: "This browser cannot recognise speech. Open the page in Chrome, or type instead.",
-    problemProvider: "The hosted speech service did not answer. Switched to browser speech.",
+    problemProvider: "I couldn’t hear you. Type or try again.",
     problemLanguage: (language) => `This browser cannot recognise ${language} speech. Choose another speaking language, or type instead.`,
 
     refer: "Refer",
@@ -197,7 +197,7 @@ const en: Pack = {
     themeLight: "Light",
     themeDark: "Dark",
     themeAuto: "Auto",
-    offline: "Offline: everything is saved on this phone.",
+    offline: "Offline. You can keep working by typing.",
     learnedWeek: (n) => n === 1 ? "Didi learned 1 of your words this week" : `Didi learned ${n} of your words this week`,
     learnedJust: (from, to) => `Learned: "${from}" means "${to}"`,
     learnedTitle: "Words Didi learned",

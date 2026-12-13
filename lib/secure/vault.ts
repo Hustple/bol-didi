@@ -1,3 +1,4 @@
+import { appStorage } from "../observer/presentation";
 /*
   The lock on her records. An ASHA's phone is usually the family's phone:
   the women's names, BP readings and danger signs must not be readable by
@@ -64,7 +65,7 @@ export function isSealed(x: unknown): x is Sealed {
   return !!s && s.v === 1 && typeof s.salt === "string" && typeof s.iv === "string" && typeof s.ct === "string";
 }
 
-/** Minimal storage the vault needs; window.localStorage in the app, a Map in tests. */
+/** Minimal storage the vault needs; appStorage() in the app, a Map in tests. */
 export interface KeyValue {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
@@ -302,4 +303,4 @@ export class Vault {
 }
 
 /** The app's one vault, over the browser's local storage. */
-export const vault = new Vault(() => (typeof window === "undefined" ? null : window.localStorage));
+export const vault = new Vault(() => (typeof window === "undefined" ? null : appStorage()));

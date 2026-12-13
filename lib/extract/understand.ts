@@ -4,6 +4,8 @@ import type { Lang } from "../i18n/langs";
 import type { Extraction, FieldKey, Heard, Intent } from "../types";
 
 export interface UnderstandContext extends RuleContext {
+  onModel?: (ms?: number) => void;
+  onFallback?: () => void;
   phase: string;
   /** Ask the language model as well. False when no key is set. */
   useLlm: boolean;
@@ -101,8 +103,9 @@ export async function understand(text: string, ctx: UnderstandContext): Promise<
       }),
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     });
-    if (!res.ok) return fromRules;
-    const data = (await res.json()) as { intent: Intent; extraction: Extraction };
+    if (!res.ok) { ctx.onFallback?.(); return fromRules; }
+    const data = (await res.json()) as { intent: Intent; extraction: Extraction; processingMs?: number };
+    ctx.onModel?.(data.processingMs);
     return {
       text,
       intent: data.intent !== "unclear" ? data.intent : ruleIntent,
@@ -110,6 +113,7 @@ export async function understand(text: string, ctx: UnderstandContext): Promise<
       source: "llm+rules",
     };
   } catch {
+    ctx.onFallback?.();
     // Slow or unreachable model: the rule reader's answer stands.
     return fromRules;
   }

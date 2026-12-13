@@ -2707,3 +2707,4 @@ html:not(:lang(en)) .field-value {
 .work-start { max-width: 32rem; margin: 12vh auto; padding: 24px; }
 .work-error { color: var(--danger); font-weight: 600; }
 .demo-marker { font-size: .85rem; font-weight: 600; align-self: flex-start; }
+.pair-demo { background:none; border:0; color:inherit; text-decoration:underline; cursor:pointer; font-weight:650; }

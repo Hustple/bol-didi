@@ -37,7 +37,8 @@ export interface ListenOptions {
   /** 0 to 1, for the mic animation. */
   onLevel?: (level: number) => void;
   /** Hosted only: how long the upload and transcription took, in ms. */
-  onTranscribed?: (ms: number) => void;
+  onRecording?: (active: boolean) => void;
+  onTranscribed?: (ms: number, detected?: string, processingMs?: number) => void;
 }
 
 // --- Browser engine -------------------------------------------------------
@@ -57,6 +58,8 @@ interface Recognition {
   maxAlternatives: number;
   onresult: ((e: RecognitionEvent) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
+  onaudiostart?: () => void;
+  onaudioend?: () => void;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -143,6 +146,8 @@ function listenBrowser(opts: ListenOptions): ListenSession {
     // do it (newer Chrome); elsewhere the engine reports "network" and the
     // typing box and tap answers take over.
     if (!navigator.onLine && "processLocally" in rec) (rec as Recognition & { processLocally: boolean }).processLocally = true;
+    rec.onaudiostart = () => opts.onRecording?.(true);
+    rec.onaudioend = () => opts.onRecording?.(false);
     rec.onresult = (e) => {
       interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -158,6 +163,7 @@ function listenBrowser(opts: ListenOptions): ListenSession {
       if (FATAL.has(e.error)) fatal = e.error;
     };
     rec.onend = () => {
+      opts.onRecording?.(false);
       // The engine gave up on its own while she is still holding the button.
       if (!stopped && !cancelled && !auto && !fatal && restarts < 20) {
         restarts += 1;
@@ -260,6 +266,7 @@ function listenHosted(opts: ListenOptions): ListenSession {
     });
     const startedAt = performance.now();
     recorder.start();
+    opts.onRecording?.(true);
 
     // A small energy meter: drives the mic animation and decides when she has
     // finished speaking in a hands-free reply window.
@@ -290,6 +297,7 @@ function listenHosted(opts: ListenOptions): ListenSession {
 
     if (stopped) stop();
     await ended;
+    opts.onRecording?.(false);
     const heldMs = performance.now() - startedAt;
     cleanup();
 
@@ -309,8 +317,8 @@ function listenHosted(opts: ListenOptions): ListenSession {
       throw new SttError("network");
     }
     if (!res.ok) throw new SttError("provider", `transcribe ${res.status}`);
-    const data = (await res.json()) as { text?: string };
-    opts.onTranscribed?.(Math.round(performance.now() - sentAt));
+    const data = (await res.json()) as { text?: string; detected?: string; processingMs?: number };
+    if (!cancelled) opts.onTranscribed?.(Math.round(performance.now() - sentAt),data.detected,data.processingMs);
     return (data.text ?? "").trim();
   })();
 

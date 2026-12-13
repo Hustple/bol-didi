@@ -56,6 +56,7 @@ export interface FlowState {
 }
 
 export interface FlowContext {
+  onValidation?: (rejected: FieldKey[]) => void;
   today: string;
   patients: Patient[];
   visits: Visit[];
@@ -129,7 +130,7 @@ function mentions(ex: Extraction, field: FieldKey): boolean {
  * Fold one utterance into the draft. A value that is impossible is dropped
  * and reported as rejected, so it gets asked again instead of saved.
  */
-function merge(draft: Draft, ex: Extraction, today: string): { draft: Draft; changed: FieldKey[]; rejected: FieldKey[] } {
+function merge(draft: Draft, ex: Extraction, {today,onValidation}: FlowContext): { draft: Draft; changed: FieldKey[]; rejected: FieldKey[] } {
   const values: VisitValues = { ...draft.values };
   const status = { ...draft.status };
   const changed: FieldKey[] = [];
@@ -172,6 +173,7 @@ function merge(draft: Draft, ex: Extraction, today: string): { draft: Draft; cha
     status[field] = grade;
     changed.push(field);
   }
+  if (changed.length || rejected.length) onValidation?.([...rejected]);
   return { draft: { ...draft, values, status }, changed, rejected };
 }
 
@@ -272,7 +274,7 @@ function startVisit(heard: Heard, ctx: FlowContext): Outcome {
   fresh.transcript = [heard.text];
   const ambiguous = heard.extraction.nameChoices ?? [];
   const ex = ambiguous.length > 1 ? withoutName(heard.extraction) : heard.extraction;
-  const { draft, changed, rejected } = merge(fresh, ex, ctx.today);
+  const { draft, changed, rejected } = merge(fresh, ex, ctx);
   const base = { ...initialState() };
   if (ambiguous.length > 1) return chooseName(base, draft, changed, ambiguous, ctx);
   if (changed.length) return confirmFields(base, draft, changed);
@@ -327,7 +329,7 @@ function fromConfirming(state: FlowState, heard: Heard, ctx: FlowContext): Outco
   const ambiguous = heard.extraction.nameChoices ?? [];
   if (ambiguous.length > 1) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
-    const { draft: next, changed } = merge(noted, withoutName(heard.extraction), ctx.today);
+    const { draft: next, changed } = merge(noted, withoutName(heard.extraction), ctx);
     return chooseName(state, next, changed, ambiguous, ctx);
   }
   const hasFields = FIELD_KEYS.some((f) => mentions(heard.extraction, f));
@@ -335,7 +337,7 @@ function fromConfirming(state: FlowState, heard: Heard, ctx: FlowContext): Outco
   // A correction, with or without "nahi" in front. Only what she named changes.
   if (hasFields) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
-    const { draft: next, changed, rejected } = merge(noted, heard.extraction, ctx.today);
+    const { draft: next, changed, rejected } = merge(noted, heard.extraction, ctx);
     if (changed.length) return confirmFields(state, next, changed);
     return askField({ ...state, retries: 1 }, next, rejected[0], [rejection(rejected[0], heard.extraction, ctx.today)]);
   }
@@ -365,7 +367,7 @@ function fromAsking(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
   const ambiguous = heard.extraction.nameChoices ?? [];
   if (ambiguous.length > 1) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
-    const { draft: next, changed } = merge(noted, withoutName(heard.extraction), ctx.today);
+    const { draft: next, changed } = merge(noted, withoutName(heard.extraction), ctx);
     return chooseName({ ...state, pending: null }, next, changed, ambiguous, ctx);
   }
   const giveUp = (before: Line[]) => {
@@ -395,7 +397,7 @@ function fromAsking(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
 
   if (FIELD_KEYS.some((f) => mentions(ex, f))) {
     const noted: Draft = { ...draft, transcript: [...draft.transcript, heard.text] };
-    const { draft: next, changed, rejected } = merge(noted, ex, ctx.today);
+    const { draft: next, changed, rejected } = merge(noted, ex, ctx);
     if (changed.length && changed.every((f) => QUICK.includes(f))) {
       // Weight, symptoms and iron tablets: acknowledge and keep moving.
       const status = { ...next.status };

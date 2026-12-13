@@ -12,6 +12,7 @@ export type SheetMode = "app" | "voice";
 export const TEXT_SIZES = [1, 1.125, 1.25] as const;
 
 interface Props {
+  onVoice: () => void;
   mode: SheetMode | null;
   uiLang: Lang;
   voiceLang: Lang;
@@ -43,7 +44,7 @@ function languageName(l: Lang, uiLang: Lang): string {
 }
 
 /** The language picker: every language written in its own script, as big as a button can be. */
-export function LanguageSheet({ mode, uiLang, voiceLang, textSize, theme, onTheme, learned, onForget, wellbeingOn, onWellbeing, onPick, onTextSize, onClose }: Props) {
+export function LanguageSheet({ onVoice, mode, uiLang, voiceLang, textSize, theme, onTheme, learned, onForget, wellbeingOn, onWellbeing, onPick, onTextSize, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const t = PACKS[uiLang].ui;
 
@@ -78,6 +79,7 @@ export function LanguageSheet({ mode, uiLang, voiceLang, textSize, theme, onThem
               <CloseIcon />
             </button>
           </div>
+          {mode==="app" && <button type="button" className="choose-voice" onClick={onVoice}>{t.languageVoice} · {LANG_INFO[voiceLang].native} →</button>}
           <ul className="lang-grid">
             {LANGS.map((l) => (
               <li key={l}>

@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   if (c.sttModel === "scribe_v3") form.append("numbers_format", "digits");
 
   try {
+    const started = performance.now();
     const res = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
       method: "POST",
       headers: { "xi-api-key": c.elevenKey },
@@ -49,6 +50,8 @@ export async function POST(request: Request) {
     const data = (await res.json()) as { text?: string; language_code?: string; language_probability?: number };
     return Response.json({
       text: (data.text ?? "").trim(),
+      processingMs: Math.round(performance.now()-started),
+      detected: !language ? data.language_code : undefined,
       language: data.language_code ?? null,
       languageProbability: data.language_probability ?? null,
     });

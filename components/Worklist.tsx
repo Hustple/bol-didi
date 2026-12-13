@@ -6,7 +6,7 @@ import { placeName } from "@/lib/flow/speech";
 interface Props {
   day: Day;
   lang: Lang;
-  submit: (text: string, visitId?: string) => void;
+  submit: (text: string, visitId?: string, label?: string) => void;
   preview: boolean;
   onClose: () => void;
 }
@@ -33,14 +33,14 @@ export function Worklist({ day, lang, submit, preview, onClose }: Props) {
   return (
     <section className="work-panel" aria-label={w.work}>
       <div className="work-actions">
-        <button onClick={() => submit("aaj ka kaam batao")}>
+        <h2>
           {w.work} · {rows.length}
-        </button>
+        </h2>
         <button
           onClick={() => {
             setShared("ready");
             setCopy(false);
-            submit("daily summary");
+            submit("daily summary", undefined, w.summary);
           }}
         >
           {w.summary}
@@ -61,6 +61,8 @@ export function Worklist({ day, lang, submit, preview, onClose }: Props) {
       {rows.map((row) => {
         const person = row.patient;
         const name = person.nameEn;
+        const act = (command: string, label: string, visit?: string) =>
+          submit(name + " " + command, visit, personName(lang, person) + " · " + label);
         return (
           <details key={person.id} data-priority={row.rank < 3}>
             <summary>
@@ -68,24 +70,24 @@ export function Worklist({ day, lang, submit, preview, onClose }: Props) {
               <span>{reasons(row, lang)}</span>
             </summary>
             <div className="work-actions">
-              <button onClick={() => submit(name + " history")}>{w.history}</button>
+              <button onClick={() => act("history", w.history)}>{w.history}</button>
               {row.newbornDay ? (
-                <button onClick={() => submit(name + " HBNC done")}>HBNC {row.newbornDay} ✓</button>
+                <button onClick={() => act("HBNC done", "HBNC ✓")}>HBNC {row.newbornDay} ✓</button>
               ) : (
-                <button onClick={() => submit(name + " new visit")}>{w.start}</button>
+                <button onClick={() => act("new visit", w.start)}>{w.start}</button>
               )}
               {!person.newborn && (
-                <button onClick={() => submit(name + " not home tomorrow")}>
+                <button onClick={() => act("not home tomorrow", w.absent)}>
                   {w.absent} · {PACKS[lang].dayWord.tomorrow}
                 </button>
               )}
               {row.referrals.map((v) => (
-                <button key={v.id} onClick={() => submit(name + " reached hospital", v.id)}>
+                <button key={v.id} onClick={() => act("reached hospital", t.reportClosed, v.id)}>
                   {t.reportClosed} · {shortDate(v.date, lang)}
                 </button>
               ))}
               {row.pending.map((v) => (
-                <button key={v.id} onClick={() => submit(name + " fill pending", v.id)}>
+                <button key={v.id} onClick={() => act("fill pending", t.reportIncomplete, v.id)}>
                   {t.reportIncomplete} · {shortDate(v.date, lang)}
                 </button>
               ))}

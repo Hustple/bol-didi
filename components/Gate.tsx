@@ -1,5 +1,7 @@
 "use client";
 
+import { appStorage, presenting } from "@/lib/observer/presentation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import App from "./App";
 import { MarkIcon } from "./icons";
@@ -24,7 +26,7 @@ const AWAY_MS = 5 * 60_000;
 
 function savedLang(): Lang {
   try {
-    const l = (JSON.parse(window.localStorage.getItem(LANG_KEY) ?? "{}") as { ui?: unknown }).ui;
+    const l = (JSON.parse(appStorage().getItem(LANG_KEY) ?? "{}") as { ui?: unknown }).ui;
     return isLang(l) ? l : "en";
   } catch {
     return "en";
@@ -47,6 +49,11 @@ export function Gate() {
 
   useEffect(() => {
     void Promise.resolve().then(() => {
+      if (presenting()) {
+        setLang("hi");
+        setDoor("open");
+        return;
+      }
       const p = loadProfile();
       const l = savedLang();
       setLang(l);
@@ -108,7 +115,7 @@ export function Gate() {
   const pickLang = (l: Lang) => {
     setLang(l);
     try {
-      window.localStorage.setItem(LANG_KEY, JSON.stringify({ ui: l, voice: l }));
+      appStorage().setItem(LANG_KEY, JSON.stringify({ ui: l, voice: l }));
     } catch {
       // Storage blocked: the choice lasts this session.
     }
@@ -190,6 +197,7 @@ export function Gate() {
               type="button"
               className="door-danger"
               onClick={() => {
+                if (!window.confirm(t.resetWarn)) return;
                 vault.erase();
                 setForgot(false);
                 setError(undefined);
@@ -282,9 +290,11 @@ export function Gate() {
               finish(profile);
             }}
           />
+          <div className="door-actions">
+          <button type="button" className="door-link" onClick={() => {setFirstPin("");setError(undefined);setStep(step==="pin2"?"pin":"name")}}>{t.back}</button>
           <button type="button" className="door-link" onClick={() => finish(profile)}>
             {t.skipForNow}
-          </button>
+          </button></div>
         </section>
       )}
     </main>
