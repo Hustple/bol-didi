@@ -346,3 +346,41 @@ it("asking for newborn visits before a delivery is recorded says so", () => {
   const h = harness();
   expect(en(h.say("गीता का एचबीएनसी कब है"))).toMatch(/Geeta Paswan · No delivery recorded yet/);
 });
+
+describe("off-script in Bengali, Telugu, Tamil, Gujarati, Kannada, Malayalam and Punjabi", () => {
+  const run = (lines: string[]) => {
+    const h = harness();
+    const outs = lines.map((l) => h.say(l));
+    return { h, outs, last: en(outs[outs.length - 1]) };
+  };
+
+  it.each(["নমস্কার", "তুমি কে", "నమస్కారం", "నువ్వు ఎవరు", "வணக்கம்", "நீ யார்", "નમસ્તે", "તું કોણ છે", "ನಮಸ್ಕಾರ", "ನೀನು ಯಾರು", "നമസ്കാരം", "നീ ആരാണ്", "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "ਤੁਸੀਂ ਕੌਣ ਹੋ"])(
+    "help: %s",
+    (text) => expect(run([text]).last).toMatch(/^I am Bol Didi/),
+  );
+
+  it.each(["কে ঝুঁকিতে আছে", "ఎవరు ప్రమాదంలో ఉన్నారు", "யார் ஆபத்தில் இருக்கிறார்கள்", "કોણ જોખમમાં છે", "ಯಾರು ಅಪಾಯದಲ್ಲಿದ್ದಾರೆ", "ആരാണ് അപകടത്തിൽ", "ਕੌਣ ਖ਼ਤਰੇ ਵਿੱਚ ਹੈ"])(
+    "who is at risk: %s",
+    (text) => expect(run([text]).last).toMatch(/Pooja Yadav/),
+  );
+
+  it.each(["পূজার গত বিপি কত ছিল", "పూజ గత బీపీ ఎంత", "பூஜாவின் கடைசி பிபி என்ன", "પૂજાનું છેલ્લું બીપી કેટલું હતું", "ಪೂಜಾ ಕೊನೆಯ ಬಿಪಿ ಎಷ್ಟು", "പൂജയുടെ അവസാന ബിപി എത്ര", "ਪੂਜਾ ਦਾ ਪਿਛਲਾ ਬੀਪੀ ਕੀ ਸੀ"])(
+    "her last BP: %s",
+    (text) => expect(run([text]).last).toMatch(/^Pooja Yadav.*142 over 92/),
+  );
+
+  it.each(["আবার বলো", "మళ్ళీ చెప్పు", "மீண்டும் சொல்லு", "ફરીથી કહો", "ಮತ್ತೆ ಹೇಳು", "വീണ്ടും പറയൂ", "ਦੁਬਾਰਾ ਦੱਸੋ"])("repeat: %s", (text) => {
+    const r = run(["Rekha Kumari, 6th month, BP 124 by 82", text]);
+    expect(r.last).toBe(en(r.outs[0]));
+  });
+
+  it("a Bengali visit with 'পা ফুলে গেছে' is a visit, not a referral update", () => {
+    const r = run(["রেখা কুমারী, সাত মাস, বিপি ১৪০ বাই ৯০, ওজন ৫৫ কেজি, পা ফুলে গেছে"]);
+    expect(r.h.state().phase).toBe("confirming");
+    expect(r.h.state().draft!.values.symptoms).toContain("swelling");
+  });
+
+  it("Kannada 'ಮಗು ಚಲಿಸುತ್ತಿಲ್ಲ' is the baby moving less", () => {
+    expect(read("ಗೀತಾ ಪಾಸ್ವಾನ್, ಮಗು ಚಲಿಸುತ್ತಿಲ್ಲ").symptoms).toContain("reduced_movement");
+  });
+});

@@ -1,4 +1,4 @@
-import { key, wordSet } from "../extract/normalize";
+import { key, normalize, wordSet } from "../extract/normalize";
 import { tokenize } from "../extract/numbers";
 import { each } from "../i18n";
 import type { Heard } from "../types";
@@ -30,9 +30,18 @@ const REPEAT_PHRASES: string[][] = [
   ["पुन्हा", "सांगा"], ["पुन्हा", "सांग"], ["पुन्हा", "बोला"], ["काय", "म्हणालात"], ["काय", "म्हणाली"],
 ].map((p) => p.map(word));
 
+/** "Again" and "say / tell" in the other languages: "আবার বলো", "మళ్ళీ చెప్పు", "ਦੁਬਾਰਾ ਦੱਸੋ". */
+const AGAIN = wordSet("আবার", "మళ్ళీ", "మళ్లీ", "மீண்டும்", "மறுபடி", "ફરી", "ફરીથી", "ಮತ್ತೆ", "ಮರಳಿ", "വീണ്ടും", "ਦੁਬਾਰਾ", "ਫਿਰ", "ਫੇਰ");
+const SAY_IT = wordSet(
+  "বলো", "বলুন", "বল", "చెప్పు", "చెప్పండి", "சொல்லு", "சொல்லுங்கள்", "சொல்லுங்க", "કહો", "બોલો", "કહે",
+  "ಹೇಳು", "ಹೇಳಿ", "പറയൂ", "പറയു", "പറ", "ਦੱਸੋ", "ਬੋਲੋ", "ਦੱਸ",
+);
+
 /** "Repeat", "phir se bolo", "पुन्हा सांगा": say the last reply again. */
 export function isRepeat(text: string): boolean {
   const sq = tokenize(text).map((t) => t.sq);
+  const raw = normalize(text).split(" ");
+  if (raw.length <= 3 && raw.some((w) => AGAIN.has(w)) && raw.some((w) => SAY_IT.has(w))) return true;
   return sq.length <= 6 && REPEAT_PHRASES.some((p) => has(sq, p));
 }
 
@@ -44,10 +53,24 @@ export function isStartOver(text: string): boolean {
 
 const has = (sq: string[], p: string[]) => sq.some((_, i) => p.every((w, j) => sq[i + j] === w));
 
+/** Greetings in the other eight languages, as she would open. */
+const GREETING = wordSet(
+  "নমস্কার", "নমস্তে", "హలో", "నమస్కారం", "నమస్తే", "வணக்கம்", "નમસ્તે", "નમસ્કાર", "ನಮಸ್ಕಾರ", "ನಮಸ್ತೆ",
+  "നമസ്കാരം", "നമസ്തേ", "ਨਮਸਤੇ", "ਅਕਾਲ", "ਸਤਿ",
+);
+/** "You", so "who are you" reads in every language: "kaun" + one of these. */
+const YOU = wordSet(
+  "you", "tum", "aap", "तुम", "आप", "तू", "तुम्ही", "তুমি", "আপনি", "তুই", "నువ్వు", "మీరు", "நீ", "நீங்கள்", "நீங்க",
+  "તું", "તમે", "ನೀನು", "ನೀವು", "നീ", "നിങ്ങൾ", "ਤੁਸੀਂ", "ਤੂੰ", "ਤੁਸੀ",
+);
+
 /** "Hello", "help", "who are you?": tell her what she can say. */
 export function isHelp(text: string): boolean {
-  const sq = tokenize(text).map((t) => t.sq);
-  if (sq.length <= 4 && sq.some((w) => HELP.has(w))) return true;
+  const toks = tokenize(text);
+  const sq = toks.map((t) => t.sq);
+  const raw = normalize(text).split(" ");
+  if (sq.length <= 4 && (sq.some((w) => HELP.has(w)) || raw.some((w) => GREETING.has(w)))) return true;
+  if (sq.length <= 4 && sq.includes(word("kaun")) && (raw.some((w) => YOU.has(w)) || sq.some((w) => YOU.has(w)))) return true;
   return HELP_PHRASES.some((p) => has(sq, p));
 }
 

@@ -1,4 +1,9 @@
+import { isoToUtc } from "../../extract/dates";
 import type { Pack } from "../pack";
+
+// Some browsers carry no Punjabi date names and print "M12 20, Sun", so they are written out.
+const MONTHS = ["ਜਨਵਰੀ", "ਫ਼ਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"];
+const DAYS = ["ਐਤਵਾਰ", "ਸੋਮਵਾਰ", "ਮੰਗਲਵਾਰ", "ਬੁੱਧਵਾਰ", "ਵੀਰਵਾਰ", "ਸ਼ੁੱਕਰਵਾਰ", "ਸ਼ਨਿੱਚਰਵਾਰ"];
 
 const ORD = ["", "ਪਹਿਲਾ", "ਦੂਜਾ", "ਤੀਜਾ", "ਚੌਥਾ", "ਪੰਜਵਾਂ", "ਛੇਵਾਂ", "ਸੱਤਵਾਂ", "ਅੱਠਵਾਂ", "ਨੌਵਾਂ"];
 
@@ -107,6 +112,21 @@ const pa: Pack = {
   noReferral: (name) => `${name} ਦਾ ਕੋਈ ਰੈਫ਼ਰਲ ਬਾਕੀ ਨਹੀਂ।`,
   whoseReferral: "ਕਿਸ ਦਾ ਰੈਫ਼ਰਲ? ਨਾਂ ਦੱਸੋ।",
   quietOn: "ਚੁੱਪ ਮੋਡ ਚਾਲੂ ਹੈ। ਜਵਾਬ ਸਕ੍ਰੀਨ 'ਤੇ ਦਿਸਣਗੇ।",
+
+  date: {
+    long: (iso) => {
+      const d = new Date(isoToUtc(iso));
+      return `${DAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+    },
+    short: (iso) => {
+      const d = new Date(isoToUtc(iso));
+      return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+    },
+    monthYear: (iso) => {
+      const d = new Date(isoToUtc(iso));
+      return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+    },
+  },
 
   ui: {
     brand: "ਬੋਲ ਦੀਦੀ",

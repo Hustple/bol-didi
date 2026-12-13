@@ -372,7 +372,9 @@ export function matchPatients(text: string, patients: Patient[]): { patient: Pat
     // The register's own Devanagari spelling carries the vowels; Latin is the fallback.
     const name = (/[\u0900-\u0D7F]/.test(p.name) ? p.name : p.nameEn).split(/\s+/).map(soundKey);
     if (contains(name, sounds)) soundFull.push(p);
-    else if (name[0].length >= 3 && sounds.includes(name[0])) soundHits.push(p);
+    // "পূজার", "பூஜாவின்", "പൂജയുടെ": her name with a case ending fused on.
+    else if (name[0].length >= 3 && sounds.some((k) => k === name[0] || (k.startsWith(name[0]) && k.length - name[0].length <= 4)))
+      soundHits.push(p);
   }
   if (soundFull.length) return soundFull.map((patient) => ({ patient, conf: 0.85 }));
   return soundHits.map((patient) => ({ patient, conf: soundHits.length === 1 ? 0.75 : 0.5 }));

@@ -220,3 +220,9 @@ describe("across scripts", () => {
     expect(read(text).bp).toEqual({ sys: 150, dia: 95 });
   });
 });
+
+it("Punjabi dates are written out, not left to the browser", async () => {
+  const { longDate, shortDate } = await import(".");
+  expect(longDate("2026-12-20", "pa")).toBe("ਐਤਵਾਰ, 20 ਦਸੰਬਰ");
+  expect(shortDate("2026-12-20", "pa")).toBe("20 ਦਸੰਬਰ");
+});
