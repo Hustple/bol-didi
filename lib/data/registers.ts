@@ -77,7 +77,7 @@ const DAY = wordSet("day", "din", "दिन");
 /** "How many are due today?" is about the due list, not about visits recorded. */
 const DUE_WORDS = wordSet("due", "baaki", "baki", "jaana", "jana", "pending", "बाकी", "जाना");
 /** "Who is high risk?", "Kitne referral baaki hain?" */
-const RISK_WORDS = wordSet("risk", "risky", "khatra", "khatre", "danger", "referral", "referrals", "refer", "referred", "रेफर", "रेफरल", "खतरा", "खतरे");
+const RISK_WORDS = wordSet("risk", "risky", "khatra", "khatre", "danger", "referral", "referrals", "refer", "referred", "रेफर", "रेफरल", "खतरा", "खतरे", "धोका", "धोक्यात", "धोकादायक");
 const AFTER = wordSet("after", "baad", "बाद");
 
 /**

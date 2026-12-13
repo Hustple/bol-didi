@@ -4,8 +4,10 @@ import type { Attempt } from "../data/store";
 import { evaluateAlerts, isPlausible } from "../rules/alerts";
 import type { Checkin } from "../data/checkins";
 import { key } from "../extract/normalize";
-import { pickChoice } from "../extract/rules";
-import { HELP_LINE, isHelp, runCommand } from "./commands";
+import { hasAnyField, matchPatients, pickChoice } from "../extract/rules";
+import { tokenize } from "../extract/numbers";
+import { isRiskQuestion } from "../data/registers";
+import { HELP_LINE, isHelp, isStartOver, runCommand } from "./commands";
 import { alertLines, echo, question, readback, rejection, SAY, savedLine, trendLine, whichLine } from "./speech";
 import {
   FIELD_KEYS,
@@ -455,8 +457,36 @@ function fromCancelling(state: FlowState, heard: Heard, ctx: FlowContext): Outco
   return { state: back, say: [SAY.keptGoing, again], listen: true };
 }
 
+/**
+ * "Which Sunita?" asked for a lookup or a worklist action, and she moved on:
+ * another woman, a visit, a command. Leave the question instead of repeating it.
+ */
+function leavesChoice(state: FlowState, heard: Heard, ctx: FlowContext): boolean {
+  if (state.phase !== "choosing" || state.choiceFor === "visit" || !(state.historyReturn || state.work?.kind === "choose")) return false;
+  // Before the pick: "rehne do" holds a "do" that reads as Tola 2.
+  if (heard.intent === "cancel" || heard.intent === "skip") return true;
+  const candidates = ctx.patients.filter((p) => state.choices.includes(p.id));
+  if (pickChoice(heard.text, candidates)) return false;
+  const other = matchPatients(heard.text, ctx.patients).some((h) => !state.choices.includes(h.patient.id));
+  return (
+    other || heard.intent === "no" || isHelp(heard.text) || isStartOver(heard.text) ||
+    isRiskQuestion(heard.text) || hasAnyField(heard.extraction) || tokenize(heard.text).length > 4
+  );
+}
+
 /** Advance the conversation by one utterance. */
 export function step(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
+  if (leavesChoice(state, heard, ctx)) {
+    const back = state.historyReturn ?? { ...initialState(), misses: 0 };
+    // A bare "no" or "cancel": drop the question and carry on.
+    const bare = tokenize(heard.text).length <= 3 && !matchPatients(heard.text, ctx.patients).length;
+    if (bare && (heard.intent === "cancel" || heard.intent === "no" || heard.intent === "skip")) {
+      return back.draft && back.phase !== "saved"
+        ? { state: back, say: [SAY.keptGoing, ...(back.pending ? [question(back.pending)] : [])], listen: true }
+        : { state: back, say: [HELP_LINE], listen: false };
+    }
+    return step(back, heard, ctx);
+  }
   if (state.historyReturn || ((state.work || (state.draft && state.phase !== "saved")) && historyQuestion(heard.text))) {
     return interruptForHistory(state, heard, ctx, initialState());
   }
@@ -475,7 +505,9 @@ export function step(state: FlowState, heard: Heard, ctx: FlowContext): Outcome 
     if (work) return work;
   }
   const midVisit = state.phase === "confirming" || state.phase === "asking" || (state.phase === "choosing" && state.choiceFor === "visit");
-  if (heard.intent === "cancel" && midVisit && state.draft) {
+  // "Cancel", "nayi visit", or "rehne do" to the read-back: ask before dropping it.
+  const dropping = heard.intent === "cancel" || isStartOver(heard.text) || (heard.intent === "skip" && state.phase === "confirming");
+  if (dropping && midVisit && state.draft) {
     return { state: { ...state, phase: "cancelling", resume: state.phase }, say: [SAY.cancelAsk], listen: true };
   }
   switch (state.phase) {

@@ -11,9 +11,19 @@ const HELP = wordSet("hello", "hi", "hey", "namaste", "namaskar", "help", "madad
 const HELP_PHRASES: string[][] = [
   ["who", "are", "you"], ["what", "can", "you"], ["what", "do", "you"], ["how", "does", "this"], ["how", "to", "use"],
   ["kaun", "ho"], ["kya", "kar", "sakti"], ["kaise", "chalta"], ["कौन", "हो"], ["क्या", "कर", "सकती"],
+  ["how", "are", "you"], ["kaise", "ho"], ["कैसी", "हो"], ["कैसे", "हो"], ["kaun", "आहेस"], ["kaun", "आहात"], ["काय", "करू", "शकते"],
 ].map((p) => p.map(key));
 
-const START_PHRASES: string[][] = [["start", "over"], ["start", "again"], ["phir", "se"], ["fir", "se"], ["फिर", "से"]].map((p) => p.map(key));
+const START_PHRASES: string[][] = [
+  ["start", "over"], ["start", "again"], ["phir", "se"], ["fir", "se"], ["फिर", "से"],
+  ["new", "visit"], ["nayi", "visit"], ["naya", "visit"], ["नई", "विजिट"], ["नया", "विजिट"], ["नवीन", "व्हिजिट"],
+].map((p) => p.map(key));
+
+/** "Start over", "nayi visit": she wants a fresh visit. */
+export function isStartOver(text: string): boolean {
+  const sq = tokenize(text).map((t) => t.sq);
+  return sq.length <= 4 && START_PHRASES.some((p) => has(sq, p));
+}
 
 const has = (sq: string[], p: string[]) => sq.some((_, i) => p.every((w, j) => sq[i + j] === w));
 
