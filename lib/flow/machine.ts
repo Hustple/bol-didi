@@ -1,4 +1,4 @@
-import { workTurn, type WorkTurn } from "./work";
+import { historyQuestion, interruptForHistory, workTurn, type WorkTurn } from "./work";
 import type { Change } from "../data/work";
 import type { Attempt } from "../data/store";
 import { evaluateAlerts, isPlausible } from "../rules/alerts";
@@ -34,6 +34,8 @@ export interface FlowState {
   phase: Phase;
   work?: WorkTurn;
   focus?: string;
+  historyReturn?: FlowState;
+  historyField?: FieldKey;
   draft: Draft | null;
   /** The field she is being asked for. */
   pending: FieldKey | null;
@@ -414,6 +416,7 @@ function fromCancelling(state: FlowState, heard: Heard, ctx: FlowContext): Outco
   if (heard.intent === "yes") {
     return { state: initialState(), say: [SAY.cancelled], listen: false };
   }
+  if (heard.intent !== "no") return { state, say: [SAY.cancelAsk], listen: false };
   const draft = state.draft!;
   const back: FlowState = { ...state, phase: state.resume ?? "confirming", resume: null };
   const candidates = back.choices.map((id) => ctx.patients.find((p) => p.id === id)).filter((p): p is Patient => !!p);
@@ -428,6 +431,9 @@ function fromCancelling(state: FlowState, heard: Heard, ctx: FlowContext): Outco
 
 /** Advance the conversation by one utterance. */
 export function step(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
+  if (state.historyReturn || ((state.work || (state.draft && state.phase !== "saved")) && historyQuestion(heard.text))) {
+    return interruptForHistory(state, heard, ctx, initialState());
+  }
   if (state.work || state.phase === "idle" || state.phase === "saved") {
     const work = workTurn(state,heard,ctx,initialState());
     if (work?.start) {

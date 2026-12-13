@@ -145,3 +145,65 @@ it("tracks a day-one home visit separately from ANC", async () => {
   expect(h.db().visits).toHaveLength(3);
   expect(dailySummary(h.day()).text.en).toContain("HBNC 1");
 });
+
+describe("history questions during a visit", () => {
+  const query = "What was Pooja's BP the last time?";
+
+  it("answers instead of reviving an empty guided visit pending cancellation", async () => {
+    const h = setup();
+    await h.say("hmm");
+    await h.say("hmm");
+    expect((await h.say("cancel")).state.phase).toBe("cancelling");
+    const out = await h.say(query);
+    expect(out.say[0].text.en).toContain("BP 142 over 92");
+    expect(out.say).toHaveLength(1);
+    expect(out.state.phase).toBe("idle");
+    expect(out.listen).toBe(false);
+  });
+
+  it("does not interpret history as a yes or no to discard a real draft", async () => {
+    const h = setup();
+    const before = await h.say("Rekha Kumari fifth month BP 110 by 70");
+    await h.say("cancel");
+    const out = await h.say(query);
+    expect(out.say[0].text.en).toContain("BP 142 over 92");
+    expect(out.state.phase).toBe("cancelling");
+    expect(out.state.draft).toEqual(before.state.draft);
+    expect((await h.say("hmm")).state.phase).toBe("cancelling");
+    expect((await h.say("no")).state.phase).toBe("confirming");
+    expect(h.db().visits).toHaveLength(3);
+  });
+
+  it("answers during a field prompt without changing the woman or her values", async () => {
+    const h = setup();
+    await h.say("Rekha Kumari fifth month BP 110 by 70");
+    const before = await h.say("yes");
+    const out = await h.say("पूजा का पिछला बीपी कितना था");
+    expect(out.say[0].text.en).toContain("BP 142 over 92");
+    expect(out.state.pending).toBe("weight");
+    expect(out.state.draft).toEqual(before.state.draft);
+    expect((await h.say("55 kg")).state.draft?.values.weight).toBe(55);
+  });
+});
+
+it("disambiguates a history request separately from the visit in progress", async () => {
+  const h = setup();
+  const before = await h.say("Rekha Kumari fifth month BP 110 by 70");
+  const choice = await h.say("What was Sunita's last BP?");
+  expect(choice.state.phase).toBe("choosing");
+  expect(choice.state.choices).toHaveLength(2);
+  const answer = await h.say("Tola 2");
+  expect(answer.say[0].text.en).toContain("Sunita Devi");
+  expect(answer.state).toEqual(before.state);
+  expect(answer.state.draft?.values.patientId).toBe("p2");
+});
+
+it("never confirms an open referral while answering a BP question", async () => {
+  const h = setup();
+  const before = await h.say("Pooja reached hospital");
+  const answer = await h.say("What was Pooja’s B.P. the last time?");
+  expect(answer.say[0].text.en).toContain("BP 142 over 92");
+  expect(answer.state).toEqual(before.state);
+  expect(answer.closed).toBeUndefined();
+  expect(answer.listen).toBe(false);
+});
