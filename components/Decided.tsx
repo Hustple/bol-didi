@@ -2,7 +2,7 @@
 
 import { PACKS, type Lang } from "@/lib/i18n";
 import { fieldValue } from "@/lib/flow/speech";
-import { evaluateAlerts, isPlausible, LIMITS } from "@/lib/rules/alerts";
+import { evaluateAlerts, HOSPITAL_NOW, isPlausible, LIMITS } from "@/lib/rules/alerts";
 import { FIELD_KEYS, type AlertCode, type Extraction, type FieldKey, type Heard, type VisitValues } from "@/lib/types";
 import type { SttMode } from "@/lib/voice/stt";
 
@@ -64,6 +64,7 @@ export function Decided({ turn, lang, today }: { turn: DecidedTurn; lang: Lang; 
     },
     { code: "bp_high", rule: `${p.field.bp} ≥ ${hi.sys}/${hi.dia}`, level: t.lvlRefer },
     { code: "bleeding", rule: p.symptom.bleeding, level: t.lvlUrgent },
+    { code: "danger_sign", rule: HOSPITAL_NOW.map((s) => p.symptom[s]).join(" / "), level: t.lvlUrgent },
     { code: "fever", rule: p.symptom.fever, level: t.lvlRefer },
     { code: "ifa_missed", rule: `${p.field.ifa}: ✗`, level: t.lvlAdvise },
   ];

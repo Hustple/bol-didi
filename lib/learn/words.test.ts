@@ -39,15 +39,15 @@ function harness(start: LearnedWord[] = []) {
 describe("Didi learns your words", () => {
   it("learns a misheard name from her correction, and knows it next time", () => {
     const h = harness();
-    h.say("Sunitha Devi, saatva mahina, BP 150 by 95");
+    h.say("Sunida Devi, saatva mahina, BP 150 by 95");
     expect(h.state().draft?.values.patientId).toBeUndefined();
     const got = h.say("nahi, Sunita Devi");
     expect(h.state().draft?.values.patientId).toBe("p1");
-    expect(got).toEqual([expect.objectContaining({ from: "sunitha", to: "sunita", kind: "name" })]);
+    expect(got).toEqual([expect.objectContaining({ from: "sunida", to: "sunita", kind: "name" })]);
 
     // A new visit: the same mishearing now finds her straight away.
     const next = harness(h.learned());
-    next.say("Sunitha Devi, saatva mahina, BP 150 by 95");
+    next.say("Sunida Devi, saatva mahina, BP 150 by 95");
     expect(next.state().draft?.values.patientId).toBe("p1");
   });
 

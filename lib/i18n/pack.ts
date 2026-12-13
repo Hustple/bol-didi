@@ -30,6 +30,10 @@ export interface SpokenLines {
   yesNo: string;
   /** She said "don't know": "All right, we will fill that in later." */
   later: string;
+  /** The visit can't be filed without a name: "I need her name to save this visit." */
+  needName: string;
+  /** A new woman's visit replaced one that was never confirmed. */
+  notSaved: string;
   cancelAsk: string;
   cancelled: string;
   keptGoing: string;
@@ -41,6 +45,8 @@ export interface Alerts {
   bpHighSigns(signs: string): string;
   bpHigh(sys: number, dia: number): string;
   bleeding: string;
+  /** Fits, leaking water or the baby not moving. `signs` is already joined. */
+  dangerSign(signs: string): string;
   fever: string;
   ifaMissed: string;
 }

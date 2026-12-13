@@ -110,7 +110,7 @@ export function question(field: FieldKey, retry = false): Line {
 type SayKey = keyof Pack["say"];
 
 export const SAY = Object.fromEntries(
-  (["unclear", "guided", "whatChange", "whichSymptom", "yesNo", "later", "cancelAsk", "cancelled", "keptGoing"] as SayKey[]).map(
+  (["unclear", "guided", "whatChange", "whichSymptom", "yesNo", "later", "needName", "notSaved", "cancelAsk", "cancelled", "keptGoing"] as SayKey[]).map(
     (k) => [k, { text: each((p) => p.say[k]) }],
   ),
 ) as Record<SayKey, Line>;
@@ -132,6 +132,8 @@ export function alertText(a: Alert): Text {
         return p.alert.bpHigh(bp.sys, bp.dia);
       case "bleeding":
         return p.alert.bleeding;
+      case "danger_sign":
+        return p.alert.dangerSign(p.and((a.signs ?? []).map((s) => p.symptom[s])));
       case "fever":
         return p.alert.fever;
       case "ifa_missed":
