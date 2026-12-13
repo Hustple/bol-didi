@@ -45,10 +45,33 @@ export function browserVoices(): Promise<Set<Lang>> {
   });
 }
 
+/** True when the browser has not told us its voices yet (phones load them late, some never fire the event). */
+function voicesUnknown(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.getVoices().length === 0;
+}
+
+/**
+ * iPhones: after the microphone was open, Safari keeps the call-style audio
+ * route and replies come out of the earpiece, quiet, or not at all; the ring
+ * switch also mutes them. "playback" routes speech to the speaker for the reply,
+ * "auto" hands the session back before the mic opens again. Safari 16.4+ only.
+ */
+function audioSession(type: "playback" | "auto"): void {
+  try {
+    const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (s && s.type !== type) s.type = type;
+  } catch {
+    // Not on this browser.
+  }
+}
+
 export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => void): Speaker {
   let run = 0;
   let audio: HTMLAudioElement | null = null;
   let wake: (() => void) | null = null;
+  // Phones allow sound only after a tap: these stay false until a tap got sound through.
+  let elementUnlocked = false;
+  let synthPrimed = false;
 
   const element = () => {
     if (!audio) audio = new Audio();
@@ -59,7 +82,9 @@ export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => voi
     new Promise<void>((resolve) => {
       const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
       const voice = voiceFor(lang);
-      if (!synth || !voice) {
+      // Phones often report no voices at first: let the phone pick its own voice for the language then.
+      const guess = !voice && !!synth && voicesUnknown();
+      if (!synth || (!voice && !guess)) {
         // No voice for this language here: the sentence is on screen, so give her time to read it.
         const t = setTimeout(resolve, Math.min(3500, 600 + text.length * 45));
         wake = () => {
@@ -69,8 +94,8 @@ export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => voi
         return;
       }
       const u = new SpeechSynthesisUtterance(text);
-      u.voice = voice;
-      u.lang = voice.lang;
+      if (voice) u.voice = voice;
+      u.lang = voice ? voice.lang : LANG_INFO[lang].locale;
       u.rate = 0.9;
       // Some Chrome builds never fire "end"; do not let that freeze the flow.
       const guard = setTimeout(() => resolve(), 4000 + text.length * 140);
@@ -100,23 +125,29 @@ export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => voi
     }
   };
 
+  /** Resolves true when the clip played, false when the phone refused to play it. */
   const playClip = (url: string) =>
-    new Promise<void>((resolve) => {
+    new Promise<boolean>((resolve) => {
       const el = element();
-      const done = () => {
+      const done = (ok: boolean) => {
         el.onended = null;
         el.onerror = null;
         URL.revokeObjectURL(url);
-        resolve();
+        resolve(ok);
       };
-      el.onended = done;
-      el.onerror = done;
+      el.onended = () => done(true);
+      el.onerror = () => done(false);
       wake = () => {
         el.pause();
-        done();
+        done(true);
       };
       el.src = url;
-      el.play().catch(done);
+      el.play().then(
+        () => {
+          elementUnlocked = true;
+        },
+        () => done(false),
+      );
     });
 
   return {
@@ -127,19 +158,30 @@ export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => voi
       if (!lines.length) return;
       // Fetch every clip up front so there is no gap between sentences.
       const clips = hostedVoice() ? lines.map((t) => fetchClip(t, lang)) : null;
-      for (let i = 0; i < lines.length; i++) {
-        if (mine !== run) return;
-        const url = clips ? await clips[i] : null;
-        if (mine !== run) {
-          if (url) URL.revokeObjectURL(url);
-          return;
+      audioSession("playback");
+      try {
+        // A phone browser can drop speech started right after a cancel: give it a moment.
+        if (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.speaking) {
+          window.speechSynthesis.cancel();
+          await new Promise((r) => setTimeout(r, 60));
         }
-        if (i === 0) onStart?.();
-        if (url) await playClip(url);
-        else {
-          if (clips) onFallback?.();
-          await speakBrowser(lines[i], lang, mine);
+        for (let i = 0; i < lines.length; i++) {
+          if (mine !== run) return;
+          const url = clips ? await clips[i] : null;
+          if (mine !== run) {
+            if (url) URL.revokeObjectURL(url);
+            return;
+          }
+          if (i === 0) onStart?.();
+          // A clip the phone would not play is spoken by the phone's own voice instead.
+          const played = url ? await playClip(url) : false;
+          if (!played && mine === run) {
+            if (clips) onFallback?.();
+            await speakBrowser(lines[i], lang, mine);
+          }
         }
+      } finally {
+        if (mine === run) audioSession("auto");
       }
     },
     cancel() {
@@ -147,17 +189,40 @@ export function createSpeaker(hostedVoice: () => boolean, onFallback?: () => voi
       if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
       wake?.();
       wake = null;
+      audioSession("auto");
     },
     unlock() {
+      // Called from every tap until it has worked once: a call outside a tap is refused
+      // and must not stop the next real tap from unlocking.
+      const inTap = typeof navigator === "undefined" || (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false;
       try {
-        const el = element();
-        if (!el.src) {
+        if (!elementUnlocked) {
+          const el = element();
           el.src = SILENCE;
-          el.play().catch(() => {});
+          el.play().then(
+            () => {
+              elementUnlocked = true;
+            },
+            () => {},
+          );
         }
-        if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.resume();
       } catch {
-        // Nothing to unlock on this browser.
+        // No audio element on this browser.
+      }
+      try {
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          const synth = window.speechSynthesis;
+          synth.resume();
+          // iPhones speak only if the first utterance started inside a tap: say nothing, silently.
+          if (!synthPrimed && inTap) {
+            const u = new SpeechSynthesisUtterance(" ");
+            u.volume = 0;
+            synth.speak(u);
+            synthPrimed = true;
+          }
+        }
+      } catch {
+        // No speech on this browser.
       }
     },
   };

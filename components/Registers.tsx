@@ -24,6 +24,8 @@ interface Props {
   /** Visits recorded since the page was last sent to the ANM. */
   unsent: number;
   onExport: () => void;
+  /** Print the report on this tab, or save it as a PDF. */
+  onPrint: (kind: Tab) => void;
 }
 
 /** Name search: either spelling (Devanagari or English), any part, any case. */
@@ -183,7 +185,7 @@ function Monthly({ db, today, lang }: Pick<Props, "db" | "today" | "lang">) {
 }
 
 /** The same saved visits, laid out the three ways she has to report them. */
-export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, onExport }: Props) {
+export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, onExport, onPrint }: Props) {
   const [tab, setTab] = useState<Tab>("anc");
   const [find, setFind] = useState("");
   const t = PACKS[lang].ui;
@@ -243,6 +245,9 @@ export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, o
         {tab === "due" && <DueList db={db} today={today} lang={lang} voiceLang={voiceLang} flags={flags} find={find} />}
         {tab === "month" && <Monthly db={db} today={today} lang={lang} />}
       </div>
+      <button type="button" className="page-btn print-tab" onClick={() => onPrint(tab)}>
+        {t.printSheet}
+      </button>
     </section>
   );
 }

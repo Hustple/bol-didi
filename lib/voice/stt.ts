@@ -248,7 +248,9 @@ function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
   const result = (async () => {
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        // No echo cancellation: Didi never talks while the mic is open, and on phones it
+        // switches audio to call mode, so the next reply plays from the earpiece or not at all.
+        audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true },
       });
     } catch (err) {
       const name = (err as { name?: string }).name ?? "";

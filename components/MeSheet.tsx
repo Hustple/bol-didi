@@ -7,7 +7,7 @@ import { PACKS, type Lang } from "@/lib/i18n";
 import type { Profile } from "@/lib/profile";
 import { todayIso } from "@/lib/extract/dates";
 import { Vault, vault } from "@/lib/secure/vault";
-import { loadWhisper, onWhisper, removeWhisper, whisperDownloaded, whisperState, whisperSupported, type WhisperState } from "@/lib/voice/whisper";
+import { loadWhisper, onWhisper, removeWhisper, whisperDownloaded, whisperSizeMb, whisperState, whisperSupported, type WhisperState } from "@/lib/voice/whisper";
 
 interface Props {
   open: boolean;
@@ -259,7 +259,7 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
                       {t.offlineReady}
                     </p>
                   ) : (
-                    <p className="me-small">{t.offlineNote}</p>
+                    <p className="me-small">{t.offlineNote.replace("{mb}", String(whisperSizeMb()))}</p>
                   )}
                   {model.kind === "loading" && (
                     <div className="me-progress" role="progressbar" aria-valuenow={model.percent} aria-valuemin={0} aria-valuemax={100} aria-label={t.offlineGetting(model.percent)}>
@@ -267,7 +267,14 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
                       <em>{t.offlineGetting(model.percent)}</em>
                     </div>
                   )}
-                  {model.kind === "error" && <p className="me-small me-error">{t.offlineFailed}</p>}
+                  {model.kind === "error" && (
+                    <p className="me-small me-error">
+                      {t.offlineFailed}
+                      {/* The phone's own reason, so a failure in the field can be told apart. */}
+                      <br />
+                      <small>{model.message.slice(0, 140)}</small>
+                    </p>
+                  )}
                   <div className="me-row">
                     {model.kind !== "ready" && !hasModel && model.kind !== "loading" && (
                       <button
@@ -279,7 +286,7 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
                             .catch(() => {});
                         }}
                       >
-                        {t.offlineGet}
+                        {t.offlineGet.replace("{mb}", String(whisperSizeMb()))}
                       </button>
                     )}
                     {(model.kind === "ready" || hasModel) && model.kind !== "loading" && (
