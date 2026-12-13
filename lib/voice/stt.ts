@@ -1,10 +1,13 @@
-// Listening. Two engines behind one interface:
+// Listening. Three engines behind one interface:
 //   browser: the Web Speech API in Chrome, which needs no key
 //   hosted:  a recording sent to our server, which forwards it to ElevenLabs
+//   local:   the same recording, turned into text on the phone by Whisper
+//            (lib/voice/whisper.ts), for when there is no network
 
 import { LANG_INFO, type Lang } from "../i18n/langs";
+import { transcribeLocally } from "./whisper";
 
-export type SttMode = "hosted" | "browser" | "none";
+export type SttMode = "hosted" | "browser" | "local" | "none";
 
 /** "language": the browser's recogniser has no model for the chosen language. */
 export type SttProblem = "blocked" | "no-mic" | "network" | "unsupported" | "provider" | "language";
@@ -218,7 +221,7 @@ export function hostedSttSupported(): boolean {
   return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 }
 
-function listenHosted(opts: ListenOptions): ListenSession {
+function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let audioCtx: AudioContext | null = null;
@@ -306,6 +309,20 @@ function listenHosted(opts: ListenOptions): ListenSession {
     const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
     if (heldMs < 350 || blob.size < 1500) return "";
 
+    if (onDevice) {
+      const startedOn = performance.now();
+      let text: string;
+      try {
+        text = await transcribeLocally(blob, opts.lang);
+      } catch (err) {
+        // The model failed on this phone: she types or taps instead.
+        throw new SttError("unsupported", err instanceof Error ? err.message : "whisper");
+      }
+      if (cancelled) return "";
+      opts.onTranscribed?.(Math.round(performance.now() - startedOn));
+      return text;
+    }
+
     const form = new FormData();
     form.append("audio", blob);
     form.append("lang", opts.lang);
@@ -337,7 +354,8 @@ function listenHosted(opts: ListenOptions): ListenSession {
 
 /** Start listening with the given engine. */
 export function listen(mode: SttMode, opts: ListenOptions): ListenSession {
-  if (mode === "hosted") return listenHosted(opts);
+  if (mode === "hosted") return listenRecorded(opts, false);
+  if (mode === "local") return listenRecorded(opts, true);
   if (mode === "browser") return listenBrowser(opts);
   return {
     stop() {},

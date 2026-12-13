@@ -30,6 +30,7 @@ export function normalize(input: string): string {
  * "saatwa" are one word. Devanagari tokens pass through untouched.
  */
 export function squash(token: string): string {
+  if (/[\u0900-\u097F]/.test(token)) return foldDevanagari(token);
   if (!/^[a-z]+$/.test(token)) return token;
   return token
     .replace(/aa/g, "a")
@@ -38,6 +39,27 @@ export function squash(token: string): string {
     .replace(/w/g, "v")
     .replace(/chh/g, "ch")
     .replace(/([a-z])\1+/g, "$1");
+}
+
+const ASPIRATE: Record<string, string> = { ख: "क", घ: "ग", छ: "च", झ: "ज", ठ: "ट", ढ: "ड", थ: "त", ध: "द", फ: "प", भ: "ब" };
+
+/**
+ * The same freedom in Devanagari. Speech engines, Whisper on the phone most
+ * of all, write "सो" for "सौ", "चालिस" for "चालीस", "नभे" for "नब्बे",
+ * "सात्वा" for "सातवां": long and short vowels, nasal marks, halant, doubled
+ * and aspirated letters. None of that changes which word she said.
+ */
+export function foldDevanagari(token: string): string {
+  return token
+    .replace(/[\u0901\u0902\u094D]/g, "")
+    .replace(/\u0940/g, "\u093F")
+    .replace(/\u0942/g, "\u0941")
+    .replace(/\u094C/g, "\u094B")
+    .replace(/ई/g, "इ")
+    .replace(/ऊ/g, "उ")
+    .replace(/औ/g, "ओ")
+    .replace(/[खघछझठढथधफभ]/g, (c) => ASPIRATE[c])
+    .replace(/(.)\1+/gu, "$1");
 }
 
 /** Lookup key for a single glossary word in either script. */

@@ -52,6 +52,12 @@ export function isPlausible(field: FieldKey, v: VisitValues, today: string): boo
 /** Symptoms that turn a high BP into an urgent referral. */
 const DANGER_SIGNS: SymptomCode[] = ["swelling", "headache", "blurred_vision"];
 
+/**
+ * Danger signs on the Mother and Child Protection Card (MoHFW) that send her
+ * to hospital at once, whatever her BP.
+ */
+export const HOSPITAL_NOW: SymptomCode[] = ["convulsions", "leaking_water", "reduced_movement"];
+
 /** The danger rules. Order matters: the most urgent alert is spoken first. */
 export function evaluateAlerts(v: VisitValues): Alert[] {
   const alerts: Alert[] = [];
@@ -69,6 +75,8 @@ export function evaluateAlerts(v: VisitValues): Alert[] {
   }
 
   if (symptoms.includes("bleeding")) alerts.push({ code: "bleeding", level: "urgent" });
+  const now = HOSPITAL_NOW.filter((s) => symptoms.includes(s));
+  if (now.length) alerts.push({ code: "danger_sign", level: "urgent", signs: now });
   if (symptoms.includes("fever")) alerts.push({ code: "fever", level: "refer" });
   if (v.ifa === false) alerts.push({ code: "ifa_missed", level: "advise" });
 

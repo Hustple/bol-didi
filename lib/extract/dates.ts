@@ -77,6 +77,11 @@ const ON = wordSet("ko", "को");
 /** English puts the "after" first: "in 15 days", "after two weeks". */
 const LEAD = wordSet("in", "after");
 
+/** A word that makes the number before it a date: "30 february", "15 tareekh", "10 din". */
+export function isDateUnit(sq: string): boolean {
+  return MONTH_NAME.has(sq) || DATE_WORD.has(sq) || DAYS.has(sq) || WEEKS.has(sq);
+}
+
 export interface DateHit {
   iso: string;
   conf: number;
@@ -127,7 +132,17 @@ export function parseDate(
       }
       // "5 december" / "5 दिसंबर"
       if (MONTH_NAME.has(unit) && n >= 1 && n <= 31) {
-        return { iso: dayInMonth(n, MONTH_NAME.get(unit)!, ty, today), conf: 0.9, used: [i] };
+        const iso = dayInMonth(n, MONTH_NAME.get(unit)!, ty, today);
+        // "30 february" is no date at all: leave it for her to say again.
+        if (iso) return { iso, conf: 0.9, used: [i] };
+      }
+      // "10/12", said or written the Indian way round: day, then month.
+      if (at(i + 1) === "/" && hasCue && n >= 1 && n <= 31) {
+        const m = freeNum(i + 2);
+        if (m !== undefined && Number.isInteger(m) && m >= 1 && m <= 12) {
+          const iso = dayInMonth(n, m - 1, ty, today);
+          if (iso) return { iso, conf: 0.8, used: [i, i + 2] };
+        }
       }
       // "15 tareekh"
       if (DATE_WORD.has(unit) && n >= 1 && n <= 31) {
@@ -139,7 +154,8 @@ export function parseDate(
     if (MONTH_NAME.has(at(i))) {
       const m = freeNum(i + 1);
       if (m !== undefined && m >= 1 && m <= 31) {
-        return { iso: dayInMonth(m, MONTH_NAME.get(at(i))!, ty, today), conf: 0.9, used: [i + 1] };
+        const iso = dayInMonth(m, MONTH_NAME.get(at(i))!, ty, today);
+        if (iso) return { iso, conf: 0.9, used: [i + 1] };
       }
     }
 
@@ -160,8 +176,9 @@ export function parseDate(
     if (opts.permissive && TODAY.has(at(i))) return { iso: today, conf: 0.8, used: [] };
   }
 
-  // Answering the date question with just "pandrah": the 15th.
-  if (opts.permissive) {
+  // Answering the date question with just "pandrah": the 15th. Not when she
+  // named a month: "30 february" was a date that doesn't exist.
+  if (opts.permissive && !sq.some((w) => MONTH_NAME.has(w))) {
     const i = toks.findIndex((t, idx) => t.num !== undefined && !used.has(idx));
     const n = i >= 0 ? toks[i].num! : undefined;
     if (n !== undefined && Number.isInteger(n) && n >= 1 && n <= 31) {
@@ -184,9 +201,12 @@ function dayOfMonth(n: number, y: number, m: number, d: number): string {
  * is far more likely a slip than an appointment eleven months away, so it is
  * kept in this year and left for the plausibility check to question.
  */
-function dayInMonth(n: number, month: number, year: number, today: string): string {
-  const thisYear = utcToIso(Date.UTC(year, month, n));
-  if (thisYear >= today) return thisYear;
-  const nextYear = utcToIso(Date.UTC(year + 1, month, n));
-  return daysBetween(today, nextYear) <= 150 ? nextYear : thisYear;
+function dayInMonth(n: number, month: number, year: number, today: string): string | null {
+  // "30 february" is no date at all; 29 February only in a leap year.
+  const fits = (y: number) => Number.isInteger(n) && n >= 1 && n <= new Date(Date.UTC(y, month + 1, 0)).getUTCDate();
+  const thisYear = fits(year) ? utcToIso(Date.UTC(year, month, n)) : null;
+  if (thisYear && thisYear >= today) return thisYear;
+  const nextYear = fits(year + 1) ? utcToIso(Date.UTC(year + 1, month, n)) : null;
+  if (nextYear && daysBetween(today, nextYear) <= 150) return nextYear;
+  return thisYear;
 }

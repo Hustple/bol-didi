@@ -1,6 +1,6 @@
 import { key, wordSet } from "./normalize";
 import { nextNum, ORDINAL_TAILS, tokenize, type Tok } from "./numbers";
-import { parseDate } from "./dates";
+import { isDateUnit, parseDate } from "./dates";
 import { isQuestion } from "./intent";
 import { isOtherIndic, soundKey } from "./script";
 import type { BloodPressure, Extraction, FieldKey, Patient, SymptomCode } from "../types";
@@ -27,9 +27,12 @@ const BP_SPELLED: [string, string][] = [
   ["b", "p"], ["बी", "पी"], ["বি", "পি"], ["বী", "পী"], ["ਬੀ", "ਪੀ"], ["બી", "પી"], ["பி", "பி"], ["బీ", "పీ"], ["బి", "పి"],
   ["ಬಿ", "ಪಿ"], ["ബി", "പി"],
 ].map(([b, p]) => [key(b), key(p)]);
-const BP_SEPARATOR = wordSet("by", "bai", "bata", "bate", "upon", "over", "slash", "par", "/", "बाय", "बाई", "बटा", "बटे", "अपॉन", "पर", "स्लैश");
+const BP_SEPARATOR = wordSet("by", "bai", "bata", "bate", "upon", "over", "slash", "par", "upar", "ऊपर", "/", "बाय", "बाई", "बटा", "बटे", "अपॉन", "पर", "स्लैश");
 const MONTH_KEY = wordSet("mahina", "mahine", "maheena", "month", "months", "महीना", "महीने", "माह", "मास");
 const AFTER = wordSet("baad", "bad", "बाद", "later", "after");
+const WEEK_KEY = wordSet("hafte", "hafta", "hafton", "week", "weeks", "saptah", "हफ्ते", "हफ्ता", "सप्ताह");
+/** "in 6 weeks", "6 hafte mein": a time from now, not weeks of pregnancy. */
+const IN = wordSet("in", "mein", "me", "में", "within", "next", "agle", "अगले");
 const WEIGHT_KEY = wordSet("vajan", "wajan", "vazan", "weight", "weighs", "वजन", "वेट");
 const KILO = wordSet("kilo", "kilos", "kg", "kilogram", "किलो", "केजी", "किलोग्राम");
 const IRON = wordSet("iron", "ayran", "ifa", "folic", "आयरन", "आईएफए", "फोलिक");
@@ -57,13 +60,33 @@ const SYMPTOMS: SymptomDef[] = [
     single: wordSet("headache", "sirdard", "sardard", "सिरदर्द", "सरदर्द", "हेडेक"),
     pair: [wordSet("sir", "sar", "head", "सिर", "सर"), PAIN],
   },
-  { code: "blurred_vision", single: wordSet("dhundhla", "dhundla", "dhundhlapan", "blurred", "blur", "धुंधला", "धुंधलापन") },
+  { code: "blurred_vision", single: wordSet("dhundhla", "dhundla", "dhundhlapan", "blurred", "blur", "blurry", "blurriness", "dhundhli", "धुंधला", "धुंधली", "धुंधलापन") },
   { code: "bleeding", single: wordSet("bleeding", "khoon", "khun", "raktasrav", "ब्लीडिंग", "खून", "रक्तस्राव") },
   { code: "fever", single: wordSet("bukhar", "bukhaar", "fever", "बुखार", "फीवर") },
   { code: "dizziness", single: wordSet("chakkar", "chakar", "dizzy", "dizziness", "चक्कर") },
   { code: "vomiting", single: wordSet("ulti", "ultiyan", "vomit", "vomiting", "उल्टी", "उलटी", "उल्टियां") },
   { code: "abdominal_pain", single: new Set(), pair: [wordSet("pet", "stomach", "पेट"), PAIN] },
+  // The Mother and Child Protection Card's danger signs. "mirgi" is how women
+  // often name fits in pregnancy.
+  {
+    code: "convulsions",
+    single: wordSet("fits", "daura", "daure", "jhatke", "jhatka", "mirgi", "convulsion", "convulsions", "seizure", "seizures", "दौरा", "दौरे", "झटके", "झटका", "मिर्गी", "फिट्स"),
+  },
+  {
+    code: "leaking_water",
+    single: wordSet("leaking"),
+    pair: [wordSet("paani", "pani", "water", "पानी"), wordSet("gir", "girna", "girne", "ja", "jaa", "jana", "nikal", "nikla", "beh", "leak", "leaking", "broke", "गिर", "जा", "निकल", "बह")],
+  },
 ];
+
+/**
+ * "The baby is not moving" is the one danger sign said with a "no" in it, so
+ * it is read the other way round: moving less or not at all is the sign, and
+ * "bachcha hil raha hai" denies it.
+ */
+const LESS = wordSet("kam", "less", "kum", "कम", "slow", "barely");
+const BABY = wordSet("bachcha", "bacha", "baccha", "baby", "shishu", "बच्चा", "बच्चे", "शिशु", "बेबी");
+const MOVING = wordSet("hil", "hilna", "hilta", "hilti", "harkat", "halchal", "move", "moving", "moves", "movement", "movements", "हिल", "हिलना", "हिलता", "हरकत", "हलचल");
 
 /** Words that cannot be part of a person's name. */
 const NAME_FILLER = wordSet(
@@ -78,8 +101,9 @@ const LEADING_NOISE = wordSet(
 );
 
 const KEYWORDS = new Set<string>([
-  ...BP_KEY, ...BP_SEPARATOR, ...MONTH_KEY, ...WEIGHT_KEY, ...KILO, ...IRON, ...NEGATION,
+  key("blood"), key("ब्लड"), ...BP_KEY, ...BP_SEPARATOR, ...MONTH_KEY, ...WEIGHT_KEY, ...KILO, ...IRON, ...NEGATION,
   ...SYMPTOMS.flatMap((s) => [...s.single, ...(s.pair ? [...s.pair[0], ...s.pair[1]] : [])]),
+  ...BABY, ...MOVING,
   key("b"), key("बी"), key("pairon"), key("pair"), key("पैरों"), key("पैर"), key("pregnant"), key("garbhvati"), key("गर्भवती"),
   // Date words, so "agle hafte jaanch" is never taken for a name.
   ...wordSet(
@@ -169,7 +193,9 @@ function findWeight(toks: Tok[], used: Set<number>, hint?: FieldKey): { weight: 
     }
   }
   if (hint === "weight") {
-    const a = nextNum(toks, 0, toks.length, used);
+    let a = nextNum(toks, 0, toks.length, used);
+    // "30 february" answers the wrong question; it is not 30 kilos.
+    while (a >= 0 && isDateUnit(toks[a + 1]?.sq ?? "")) a = nextNum(toks, a + 1, toks.length, used);
     if (a >= 0) {
       used.add(a);
       return { weight: toks[a].num!, conf: 0.8 };
@@ -207,8 +233,20 @@ function findMonth(toks: Tok[], used: Set<number>, hint?: FieldKey): { month: nu
     }
   }
 
+  // "32 hafte": weeks of pregnancy, said the way the doctor's card has it.
+  // A ninth month runs to the birth, so 36 weeks and over is the ninth.
+  for (let j = 0; j < toks.length - 1; j++) {
+    const n = toks[j].num;
+    if (n === undefined || used.has(j) || !Number.isInteger(n) || n < 6 || n > 42 || !WEEK_KEY.has(toks[j + 1].sq)) continue;
+    const next = toks[j + 2]?.sq ?? "";
+    if (AFTER.has(next) || IN.has(next) || IN.has(toks[j - 1]?.sq ?? "") || AFTER.has(toks[j + 3]?.sq ?? "")) continue;
+    used.add(j);
+    return { month: Math.min(9, Math.ceil(n / 4.4)), conf: 0.6 };
+  }
+
   if (hint === "month") {
     for (let j = 0; j < toks.length; j++) {
+      if (isDateUnit(toks[j + 1]?.sq ?? "")) continue;
       const v = valueAt(j);
       if (v !== undefined) {
         used.add(j);
@@ -234,6 +272,17 @@ function findSymptoms(toks: Tok[]): { said: SymptomCode[]; denied: SymptomCode[]
       (!affirmed && (NEGATION_BEFORE.has(sq[at - 1] ?? "") || NEGATION_BEFORE.has(sq[at - 2] ?? "")));
     (negated ? denied : said).add(code);
   };
+
+  sq.forEach((w, i) => {
+    if (!BABY.has(w)) return;
+    for (let j = i + 1; j <= i + 5 && j < sq.length; j++) {
+      if (!MOVING.has(sq[j])) continue;
+      const around = [j - 1, j + 1, j + 2, j + 3].map((k) => sq[k] ?? "");
+      // "hil raha hai" (moving fine) is no news, so nothing is recorded for it.
+      if (around.some((x) => NEGATION.has(x) || SHORTAGE.has(x) || LESS.has(x))) said.add("reduced_movement");
+      return;
+    }
+  });
 
   for (const def of SYMPTOMS) {
     sq.forEach((w, i) => {
@@ -280,20 +329,32 @@ function titleCase(words: string[]): string {
 }
 
 /**
+ * Names are spelled with or without the "h" of an aspirate: South Indian
+ * engines write "Sunitha", "Anitha", "Shobha". Only for comparing names;
+ * numbers need the difference ("saat" 7, "saath" 60).
+ */
+const nameKey = (w: string) => (/^[a-z]+$/.test(w) ? w.replace(/([tdbpkgcjs])h/g, "$1") : w);
+
+/**
  * Every woman in her register the spoken name could mean, best matches first.
  * A full name beats a first name, which beats a match by sound across scripts.
  */
+const CASE_ENDING = /^([\u0900-\u097F]{3,}?)(च्या|चा|ची|चे|चं|ला|ने|ना|कडे|शी)$/;
+/** Words after her first name that are not a surname. */
+const NOT_SURNAME = wordSet("ji", "didi", "bhabhi", "bai", "tai", "behen", "जी", "दीदी", "भाभी", "बाई", "ताई", "बहन");
+
 export function matchPatients(text: string, patients: Patient[]): { patient: Patient; conf: number }[] {
   const toks = tokenize(text);
-  const sq = toks.map((t) => t.sq);
+  // "सुनीताचा", "सुनीताला": a Marathi case ending fused onto her name.
+  const sq = toks.map((t) => nameKey(t.sq.replace(CASE_ENDING, "$1")));
   const contains = (name: string[], words: string[]) =>
     name.length > 0 && words.some((_, i) => name.every((w, j) => words[i + j] === w));
 
   const full: Patient[] = [];
   const firstNameHits: Patient[] = [];
   for (const p of patients) {
-    const hi = p.name.split(/\s+/).map(key);
-    const en = p.nameEn.split(/\s+/).map(key);
+    const hi = p.name.split(/\s+/).map(key).map(nameKey);
+    const en = p.nameEn.split(/\s+/).map(key).map(nameKey);
     if (contains(hi, sq) || contains(en, sq)) full.push(p);
     else if (sq.includes(hi[0]) || sq.includes(en[0])) firstNameHits.push(p);
   }
@@ -483,7 +544,15 @@ export function extractRules(text: string, ctx: RuleContext): Extraction {
     ex.confidence.ifa = 0.9;
   }
 
-  const hits = matchPatients(text, ctx.patients);
+  let hits = matchPatients(text, ctx.patients);
+  // "Sunita Patil, 6th month…" with only Sunita Devi in the register: a new
+  // woman who shares a first name, not one of the Sunitas.
+  if (hits.length && hits.every((h) => h.conf <= 0.8) && !ctx.hint && hasAnyField(ex) && !isQuestion(text)) {
+    const lead = leadingName(toks, false)?.split(/\s+/).map(key) ?? [];
+    const surname = lead[1];
+    const isTheirs = (p: Patient) => [...p.name.split(/\s+/), ...p.nameEn.split(/\s+/)].map(key).map(nameKey).includes(nameKey(surname));
+    if (lead.length >= 2 && lead.length <= 3 && !isOtherIndic(surname) && !NOT_SURNAME.has(surname) && !hits.some((h) => isTheirs(h.patient))) hits = [];
+  }
   const known = hits.length === 1 ? hits[0] : null;
   if (hits.length > 1) {
     // "Sunita" with two Sunitas in the register: the conversation asks which.

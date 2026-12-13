@@ -1,6 +1,6 @@
 import { newbornSchedule, type Newborn } from "../data/newborn";
 import { dailySummary, openReferral, reasons, words, worklist, type Change } from "../data/work";
-import { answerQuestion, briefing, dueList, isBriefing } from "../data/registers";
+import { answerQuestion, briefing, dueList, isBriefing, isRiskQuestion } from "../data/registers";
 import type { Attempt } from "../data/store";
 import { addDays, parseDate } from "../extract/dates";
 import { normalize } from "../extract/normalize";
@@ -42,17 +42,17 @@ const yes = (s: string) =>
   Object.values(PACKS).some((p) => normalize(p.samples.yes) === s || normalize(p.ui.yes) === s);
 const negative = /नही|मत |न गई|न पहुंच|\b(nahi[n]?|nai|na|no|not|never|didn t|hasn t|couldn t|didnt|hasnt|has not|could not)\b/;
 const uncertain =
-  /पूछ|लग रहा|मालूम|possibly|uncertain|शायद|पता नहीं|क्या|लगा|लगता|हो सकता|\b(maybe|might|probably|unsure|perhaps|shayad|pata|kya|if|did|has she|think|sure)\b/;
+  /पूछ|लग रहा|मालूम|possibly|uncertain|शायद|पता नहीं|क्या|लगा|लगता|हो सकता|\b(maybe|might|probably|unsure|perhaps|shayad|pata|kya|if|did(?! not)|has she|think|sure)\b/;
 const facility = /अस्पताल|हॉस्पिटल|पीएचसी|पी एच सी|केंद्र|\b(hospital|phc|chc|clinic|aspatal|asptal|facility)\b/;
 const arrival = /गई|गयी|पहुंची|\b(gayi|gai|went|gone|reached|arrived|pahunchi|pahuchi)\b/;
 const future = /जाएगी|जायेगी|जाना है|जाने वाली|पहुंचेगी|\b(will|plans?|going|jayegi|jaayegi|jana hai|tomorrow)\b/;
 const missed =
   /नहीं मिली|नही मिली|नहीं थी|नहीं है घर|घर पर नहीं|घर पे नहीं|ताला|मना किया|नहीं उठाया|दोबारा जाना|फिर जाना|\b(absent|not (at )?home|unavailable|locked|declined|refused|no answer|didn t answer|reschedule|revisit|nahi[n]? (mili|thi|uthaya)|mana kiya|dobara jana)\b/;
-const history = /पिछल|आखिरी|कितना था|कितना थी|इतिहास|पुरानी|\b(history|previous|last|pich\w*|pichh\w*|kitna tha|aakhri)\b/;
+const history = /पिछल|आखिरी|मागच|मागील|शेवटच|कितना था|कितना थी|इतिहास|पुरानी|\b(history|previous|last|pich\w*|pichh\w*|kitna tha|aakhri)\b/;
 const pending = /अधूर|बाकी एंट्री|\b(incomplete|pending entries|adh[uo]+ri|fill pending)\b/;
 const summary = /हिसाब|सारांश|रिपोर्ट बनाओ|हैंडओवर|\b(hisa+b|summary|handover|daily report|day report|report banao)\b/;
 const next = /अगला घर|पहले किस|\b(next house|next home|agla ghar|who.s next|who is next)\b/;
-const ask = /कितन|कब|कौन|किसक|क्या|\b(when|who|how|what|which|where|kab|kitn\w*|kaun|kiske|kya)\b/;
+const ask = /कितन|कब|कौन|किसक|क्या|किती|कधी|कोण|काय|\b(when|who|how|what|which|where|kab|kitn\w*|kaun|kiske|kya)\b/;
 const translatedArrival = (s: string) => /[\u0980-\u0D7F]|गेली/.test(s) && tokenize(s).some((t) => t.sq === "gayi");
 
 /** A local work request needs neither a hosted extractor nor the patient roster sent to it. */
@@ -78,10 +78,10 @@ export function localRequest(text: string) {
 function fieldOf(s: string): FieldKey | undefined {
   if (/वजन|weight|wajan|vajan/.test(s)) return "weight";
   if (/बीपी|बी पी|\bb ?p\b|pressure/.test(s)) return "bp";
-  if (/आयरन|गोली|iron|ifa/.test(s)) return "ifa";
+  if (/आयरन|गोली|गोळ्या|iron|ifa/.test(s)) return "ifa";
   if (/लक्षण|symptom/.test(s)) return "symptoms";
-  if (/महीन|month|mahina/.test(s)) return "month";
-  if (/अगली|next visit|agli/.test(s)) return "nextVisit";
+  if (/महीन|महिन|month|mahina/.test(s)) return "month";
+  if (/अगली|पुढच|next visit|agli/.test(s)) return "nextVisit";
 }
 
 /** Distinguish a lookup from a dictated value such as "BP 120 by 80". */
@@ -324,6 +324,8 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     const row = worklist(ctx).find((r) => r.patient.id === hits[0].id);
     return row ? reply({ text: each((_, l) => personName(l, row.patient) + " · " + reasons(row, l)) }) : reply(SAY.unclear);
   }
+  // "Who is high risk?", "kitne referral baaki hain?": the open referrals.
+  if (isQuestion && !hits.length && isRiskQuestion(s)) return reply(answerQuestion(s, ctx));
   if (summary.test(s) && !history.test(s)) return { ...reply(dailySummary(ctx)), handover: true };
   if (next.test(s) || (locality && !hits.length && (isQuestion || isBriefing(s)))) {
     const number = locality && tokenize(locality[1])[0]?.num;
@@ -403,7 +405,7 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     action = { kind: "start" };
   } else if (facility.test(s) || translatedArrival(s) || /रेफरल|referral/.test(s)) {
     if (isQuestion || uncertain.test(s) || heard.intent === "skip") return reply(SAY.unclear);
-    const status = /गाडी|वाहन|transport|gaadi|gadi/.test(s)
+    const status = /गाडी|वाहन|एंबुलेंस|एम्बुलेंस|transport|gaadi|gadi|vehicle|ambulance/.test(s)
       ? "transport"
       : /फोन नहीं उठाया|no answer/.test(s)
         ? "unreachable"
@@ -458,5 +460,7 @@ export function workTurn(state: FlowState, heard: Heard, ctx: FlowContext, rest:
     ((action.kind === "history" || action.kind === "start") && !heard.extraction.name
       ? ctx.patients.find((p) => p.id === state.focus)
       : undefined);
+  // "Nayi visit" with no woman named: the visit flow asks for her name.
+  if (!person && action.kind === "start") return null;
   return person ? run(person, action) : reply(action.kind === "referral" ? WHOSE_REFERRAL : SAY.unclear);
 }

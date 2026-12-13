@@ -50,3 +50,9 @@ These screenshots show the production build in a 360 × 740 Chrome viewport usin
 For a fallback rehearsal, start in **Type** (लिखें), enter the first line, then use **Correct the BP** (बी पी ठीक करें). Enter 140/90. Tap yes, enter the weight, choose a date and confirm. Typed and tapped responses leave the microphone off. Tap the microphone at any point to return to voice.
 
 The worker can expand the last input to check a transcript and tap a captured field to hear it. Open the register to check a saved visit, its follow-up date and any remaining details. The observer is available only when practising with sample data.
+
+## Offline voice and off-script checks
+
+Before the demo, open the worker profile on the device you plan to use. Under **Listen without network**, choose **Download** on Wi-Fi. The model takes about 250 MB. Wait for the ready message and test in airplane mode. The download belongs to this browser profile. The laptop split view uses the same browser model cache while keeping visit data separate. Use **Type** if the model is unavailable.
+
+Expand **Sample data** after a turn to see **How Didi decided**. It shows the speech source, extraction checks and relevant safety rules. Try asking about Sunita's last BP, then switch to Pooja before choosing a Sunita. For a new patient, give a different full name with a month and BP. Check that the observer clears the earlier draft and shows the new visit without marking it as a correction.

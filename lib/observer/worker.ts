@@ -172,11 +172,12 @@ export class WorkerFeed {
   transcribed(ms?: number) {
     if (ms !== undefined) this.update((s) => this.log(s, "Speech service", ms));
   }
-  input(text: string, voice: boolean, ms?: number, detected?: string, tapped = false) {
+  input(text: string, voice: boolean, ms?: number, detected?: string, tapped = false, engine?: string) {
     this.update((s) => {
       this.begin(s);
       s.chat.push({ who: voice ? "ASHA · Voice" : tapped ? "ASHA · Tap" : "ASHA · Text", text: text.slice(0, 2400) });
       this.log(s, voice ? "Transcription received" : tapped ? "Answer tapped" : "Text received", ms);
+      if (voice && engine==="local") this.log(s,"Offline transcription · on device");
       if (detected) {
         const codes: Record<string, string> = {
           hin: "Hindi",
@@ -198,6 +199,11 @@ export class WorkerFeed {
   }
   result(out: Outcome, heard: Heard, ms: number, checks: FieldKey[] | undefined, provider?: number) {
     this.update((s) => {
+      if (out.restarted) {
+        const last = s.chat.slice(-1);
+        Object.assign(s, blank(this.lang), {seq:s.seq, start:Date.now(),chat:last});
+        this.log(s,"New patient · previous draft not saved");
+      }
       if (provider !== undefined) this.log(s, "Model response", provider);
       const ex = FIELD_KEYS.filter((k) => heard.extraction[k] !== undefined);
       this.log(
@@ -215,6 +221,13 @@ export class WorkerFeed {
             : out.state.phase === "idle"
               ? "Ready"
               : "In progress";
+      if (!out.saved) {
+        const warnings = out.say.filter(l=>l.tone==="alert" || l.tone==="advise");
+        if(warnings.length) {
+          s.alerts = warnings.map(l=>l.text.en.slice(0,800));
+          this.log(s,"Safety alerts · "+warnings.length,undefined,true);
+        } else if(!v || checks) s.alerts=[];
+      }
       if (!v) {
         s.fields = {};
         s.previous = {};

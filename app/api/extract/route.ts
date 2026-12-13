@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isLang, LANG_INFO } from "@/lib/i18n/langs";
 import { config, keyNotSet } from "@/lib/server/config";
 import { rateLimited } from "@/lib/server/ratelimit";
-import { SYMPTOM_CODES, type Extraction, type Intent } from "@/lib/types";
+import { FIELD_KEYS, SYMPTOM_CODES, type Extraction, type Intent } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +42,7 @@ A wrong number here can hide a woman with dangerously high blood pressure, so ac
 - Resolve relative dates ("agle mangalvar", "15 din baad", "kal") against today's date, given in the message, and return YYYY-MM-DD. A named weekday means its next occurrence after today.
 - Report what was said even when it is implausible, and lower the confidence. Do not repair a strange number into a likely one; the app asks her again.
 - symptoms lists only what she says the woman has. denied_symptoms lists what she explicitly says is absent.
+- Three symptoms are danger signs that send her to hospital: convulsions (fits, seizures, "daure", "jhatke"), leaking_water (the waters breaking or fluid leaking, "paani ja raha"), and reduced_movement (the baby moving less than usual or not at all, "bachcha kam hil raha"). "The baby is moving fine" is not a symptom.
 - ifa_taken is true when the woman is taking her iron tablets, false when she is not or has stopped.
 - If the name matches one of the women listed in the message, in any script, return it exactly as the list spells it in Devanagari. Otherwise return the name as spoken.
 
@@ -57,6 +58,7 @@ intent describes the whole utterance, given the conversation state in the messag
 
 When the state says she was asked for one specific field, read a bare answer as that field: "120 80" after the BP question is a blood pressure.`;
 
+const PHASES = ["idle", "confirming", "asking", "choosing", "cancelling", "saved"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 interface Body {
@@ -81,12 +83,13 @@ export async function POST(request: Request) {
   if (!text || !today) {
     return Response.json({ error: "bad_request", message: "text and today are required" }, { status: 400 });
   }
-  const phase = typeof body?.phase === "string" ? body.phase : "idle";
-  const pending = typeof body?.pending === "string" ? body.pending : "none";
+  // Only known values reach the prompt: anyone can call this route.
+  const phase = PHASES.includes(body?.phase as string) ? (body!.phase as string) : "idle";
+  const pending = (FIELD_KEYS as string[]).includes(body?.pending as string) ? (body!.pending as string) : "none";
   const patients = Array.isArray(body?.patients)
     ? body.patients
         .slice(0, 60)
-        .map((p) => (p && typeof p === "object" ? `${String((p as { name?: unknown }).name ?? "")} (${String((p as { nameEn?: unknown }).nameEn ?? "")})` : ""))
+        .map((p) => (p && typeof p === "object" ? `${String((p as { name?: unknown }).name ?? "").slice(0, 60)} (${String((p as { nameEn?: unknown }).nameEn ?? "").slice(0, 60)})` : ""))
         .filter(Boolean)
     : [];
   const weekday = WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()];
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
             `Language she chose: ${language}`,
             `Conversation state: ${phase}. Field she was asked for: ${pending}.`,
             `Women in her register: ${patients.join("; ") || "none listed"}`,
-            `<utterance>${text}</utterance>`,
+            `<utterance>${text.replace(/<\/?utterance>/gi, " ")}</utterance>`,
           ].join("\n"),
         },
       ],

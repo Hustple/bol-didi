@@ -30,6 +30,10 @@ export interface SpokenLines {
   yesNo: string;
   /** She said "don't know": "All right, we will fill that in later." */
   later: string;
+  /** The visit can't be filed without a name: "I need her name to save this visit." */
+  needName: string;
+  /** A new woman's visit replaced one that was never confirmed. */
+  notSaved: string;
   cancelAsk: string;
   cancelled: string;
   keptGoing: string;
@@ -41,6 +45,8 @@ export interface Alerts {
   bpHighSigns(signs: string): string;
   bpHigh(sys: number, dia: number): string;
   bleeding: string;
+  /** Fits, leaking water or the baby not moving. `signs` is already joined. */
+  dangerSign(signs: string): string;
   fever: string;
   ifaMissed: string;
 }
@@ -104,6 +110,7 @@ export interface Ui {
   // Voice mode
   modeBrowser: string;
   modeHosted: string;
+  modeLocal: string;
 
   // The visit card
   visitTitle: string;
@@ -294,6 +301,34 @@ export interface Ui {
   kbdType: string;
   searchName: string;
   saved: string;
+  decidedOpen: string;
+  decidedHeard: string;
+  decidedRead: string;
+  decidedChecks: string;
+  decidedDanger: string;
+  engTyped: string;
+  engCloud: string;
+  engChrome: string;
+  engPhone: string;
+  readRules: string;
+  readBoth: string;
+  readFailed: string;
+  srcAgree: string;
+  srcAi: string;
+  srcRules: string;
+  srcDisagree: string;
+  rejectedValue: string;
+  lvlUrgent: string;
+  lvlRefer: string;
+  lvlAdvise: string;
+  noFields: string;
+  offlineTitle: string;
+  offlineNote: string;
+  offlineGet: string;
+  offlineGetting(percent: number): string;
+  offlineReady: string;
+  offlineRemove: string;
+  offlineFailed: string;
   /** Shown when a visit cut off by a call or a closed tab is brought back. */
   resumed: string;
 
@@ -364,6 +399,11 @@ export interface Pack {
   dueNone(day: string): string;
   dueSome(day: string, names: string[]): string;
   visitsToday(n: number): string;
+  /** "Who are you?", "help", "hello": what she can say. */
+  help: string;
+  noReferrals: string;
+  lastVisit(name: string, date: string): string;
+  noVisitYet(name: string): string;
   /**
    * The morning briefing ("aaj ka kaam batao") is dueSome/dueNone for today,
    * then these two, each said only when the list is not empty. Names are

@@ -68,10 +68,23 @@ export function reconcile(rules: Extraction, llm: Extraction, ctx: RuleContext):
     out.symptoms = rules.symptoms;
     out.notSymptoms = rules.notSymptoms;
     out.confidence.symptoms = RULES_ONLY;
+  } else if (rules.symptoms?.length) {
+    // A symptom the rules heard is never dropped because the model missed it:
+    // bleeding or fits left out of the register is the worst mistake there is.
+    // Only the model's explicit "not this" outweighs it, and then she is asked.
+    const denied = new Set(llm.notSymptoms ?? []);
+    const missed = rules.symptoms.filter((s) => !(llm.symptoms ?? []).includes(s) && !denied.has(s));
+    if (missed.length) {
+      out.symptoms = [...(llm.symptoms ?? []), ...missed];
+      out.confidence.symptoms = Math.min(out.confidence.symptoms ?? 1, DISAGREED);
+    }
+    if (rules.symptoms.some((s) => denied.has(s))) out.confidence.symptoms = Math.min(out.confidence.symptoms ?? 1, DISAGREED);
   }
   if (llm.ifa === undefined && rules.ifa !== undefined) {
     out.ifa = rules.ifa;
     out.confidence.ifa = RULES_ONLY;
+  } else if (llm.ifa !== undefined && rules.ifa !== undefined && llm.ifa !== rules.ifa) {
+    out.confidence.ifa = Math.min(out.confidence.ifa ?? 1, DISAGREED);
   }
   return out;
 }
@@ -80,7 +93,7 @@ export function reconcile(rules: Extraction, llm: Extraction, ctx: RuleContext):
 export async function understand(text: string, ctx: UnderstandContext): Promise<Heard> {
   const rules = extractRules(text, ctx);
   const ruleIntent = detectIntent(text);
-  const fromRules: Heard = { text, intent: ruleIntent, extraction: rules, source: "rules" };
+  const fromRules: Heard = { text, intent: ruleIntent, extraction: rules, source: "rules", trace: { rules } };
   if (!ctx.useLlm || !text.trim()) return fromRules;
   // A bare "haan" or "pata nahi" needs no model, and skipping it keeps the
   // spoken exchange quick. A "no" still goes to the model: it may carry a correction.
@@ -103,7 +116,7 @@ export async function understand(text: string, ctx: UnderstandContext): Promise<
       }),
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     });
-    if (!res.ok) { ctx.onFallback?.(); return fromRules; }
+    if (!res.ok) { ctx.onFallback?.(); return { ...fromRules, trace: { rules, llmFailed: true } }; }
     const data = (await res.json()) as { intent: Intent; extraction: Extraction; processingMs?: number };
     ctx.onModel?.(data.processingMs);
     return {
@@ -111,10 +124,11 @@ export async function understand(text: string, ctx: UnderstandContext): Promise<
       intent: data.intent !== "unclear" ? data.intent : ruleIntent,
       extraction: reconcile(rules, data.extraction, ctx),
       source: "llm+rules",
+      trace: { rules, llm: data.extraction },
     };
   } catch {
     ctx.onFallback?.();
     // Slow or unreachable model: the rule reader's answer stands.
-    return fromRules;
+    return { ...fromRules, trace: { rules, llmFailed: true } };
   }
 }
