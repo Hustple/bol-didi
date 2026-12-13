@@ -104,6 +104,7 @@ export interface Ui {
   // Voice mode
   modeBrowser: string;
   modeHosted: string;
+  modeLocal: string;
 
   // The visit card
   visitTitle: string;
@@ -294,6 +295,13 @@ export interface Ui {
   kbdType: string;
   searchName: string;
   saved: string;
+  offlineTitle: string;
+  offlineNote: string;
+  offlineGet: string;
+  offlineGetting(percent: number): string;
+  offlineReady: string;
+  offlineRemove: string;
+  offlineFailed: string;
   /** Shown when a visit cut off by a call or a closed tab is brought back. */
   resumed: string;
 

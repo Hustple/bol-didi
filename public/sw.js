@@ -7,7 +7,7 @@
   Pages: network first, the kept copy when offline.
   Built files (hashed names, never change): the kept copy first.
 */
-const CACHE = "boldidi-v1";
+const CACHE = "boldidi-v2";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/checkin", "/manifest.webmanifest", "/icon.svg"]).catch(() => {})));
@@ -60,7 +60,7 @@ self.addEventListener("fetch", (e) => {
       (hit) =>
         hit ||
         fetch(req).then((res) => {
-          if (res.ok && (url.pathname.startsWith("/_next/static/") || /\.(woff2?|svg|png|css|js)$/.test(url.pathname))) {
+          if (res.ok && (url.pathname.startsWith("/_next/static/") || /\.(woff2?|svg|png|css|js|mjs|wasm)$/.test(url.pathname))) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(req, copy));
           }
