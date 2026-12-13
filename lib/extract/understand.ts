@@ -78,7 +78,7 @@ export function reconcile(rules: Extraction, llm: Extraction, ctx: RuleContext):
 export async function understand(text: string, ctx: UnderstandContext): Promise<Heard> {
   const rules = extractRules(text, ctx);
   const ruleIntent = detectIntent(text);
-  const fromRules: Heard = { text, intent: ruleIntent, extraction: rules, source: "rules" };
+  const fromRules: Heard = { text, intent: ruleIntent, extraction: rules, source: "rules", trace: { rules } };
   if (!ctx.useLlm || !text.trim()) return fromRules;
   // A bare "haan" or "pata nahi" needs no model, and skipping it keeps the
   // spoken exchange quick. A "no" still goes to the model: it may carry a correction.
@@ -101,16 +101,17 @@ export async function understand(text: string, ctx: UnderstandContext): Promise<
       }),
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     });
-    if (!res.ok) return fromRules;
+    if (!res.ok) return { ...fromRules, trace: { rules, llmFailed: true } };
     const data = (await res.json()) as { intent: Intent; extraction: Extraction };
     return {
       text,
       intent: data.intent !== "unclear" ? data.intent : ruleIntent,
       extraction: reconcile(rules, data.extraction, ctx),
       source: "llm+rules",
+      trace: { rules, llm: data.extraction },
     };
   } catch {
     // Slow or unreachable model: the rule reader's answer stands.
-    return fromRules;
+    return { ...fromRules, trace: { rules, llmFailed: true } };
   }
 }
