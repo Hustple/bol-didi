@@ -4,7 +4,7 @@ import { appStorage, presenting } from "@/lib/observer/presentation";
 
 import { WorkerFeed } from "@/lib/observer/worker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, PlayIcon, SendIcon, SpeakerIcon, PersonIcon, SpeakerOffIcon, StopIcon } from "./icons";
+import { AlertIcon, BackIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, PlayIcon, SendIcon, SpeakerIcon, PersonIcon, SpeakerOffIcon, StopIcon } from "./icons";
 import { LanguageSheet, TEXT_SIZES, type SheetMode } from "./LanguageSheet";
 import { applyTheme, isTheme, type Theme } from "@/lib/theme";
 import { vault } from "@/lib/secure/vault";
@@ -27,6 +27,7 @@ import { todayIso } from "@/lib/extract/dates";
 import { understand } from "@/lib/extract/understand";
 import { historyQuestion, localRequest } from "@/lib/flow/work";
 import { isRepeat } from "@/lib/flow/commands";
+import { navCommand, type Nav, type RegisterTab } from "@/lib/flow/navigate";
 import { initialState, step, type FlowState } from "@/lib/flow/machine";
 import { alertText, fieldSpoken, placeName } from "@/lib/flow/speech";
 import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/lib/i18n";
@@ -269,6 +270,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const [ui, setUi] = useState<Ui>("idle");
   const [lines, setLines] = useState<Line[]>([]);
   const [heard, setHeard] = useState("");
+  /** What "You said" showed before this turn, put back after a command that only opens something. */
+  const heardRef = useRef("");
+  useEffect(() => {
+    heardRef.current = heard;
+  }, [heard]);
   const [interim, setInterim] = useState("");
   const [problem, setProblem] = useState<SttProblem | null>(null);
   const [typed, setTyped] = useState("");
@@ -295,6 +301,13 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const [bpText,setBpText] = useState("");
   const [entryOpen, setEntryOpen] = useState(false);
   const quietRef = useRef(false);
+  /** The registers panel and its tab, so "रजिस्टर खोलो" and "due list" can open them. */
+  const [regOpen, setRegOpen] = useState(false);
+  const [regTab, setRegTab] = useState<RegisterTab>("anc");
+  /** Carry out a spoken "go back", "open register", "हिंदी में". Set once the handlers exist. */
+  const navRef = useRef<(nav: Nav) => void>(() => {});
+  /** One step back: the header arrow, the phone's back button, Esc. */
+  const backRef = useRef<() => void>(() => {});
 
   const flowRef = useRef(flow);
   const dbRef = useRef<Db | null>(null);
@@ -558,6 +571,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         if (!current || !b) return;
         const state = flowRef.current;
         const lang = voiceRef.current;
+        const heardBefore = heardRef.current;
         setHeard(actionLabel ?? text);
         setInterim("");
         setResumed(false);
@@ -574,7 +588,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         let checks: FieldKey[] | undefined;
         const understandFrom = performance.now();
         // Her own words, learned from her corrections, are put in first.
-        const local = !!actionLabel || !!state.historyReturn || historyQuestion(text) || isRepeat(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
+        const local = !!actionLabel || !!navCommand(text) || !!state.historyReturn || historyQuestion(text) || isRepeat(text) || !!state.work || !!targetVisit || (!midVisit && localRequest(text));
         if (!local && b.caps.llm && !navigator.onLine) feed.failure("Offline · using local rules");
         const own = local ? {text, used:[]} : applyLearned(text, learnedRef.current);
         if (own.used.length) {
@@ -646,6 +660,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         setFlow(out.state);
         setPreview(!!out.handover);
         if (mine !== run.current) return;
+        if (out.nav) {
+          navRef.current(out.nav);
+          // A language, a sheet or the keyboard: the page under it stays as it was.
+          if (!out.say.length && out.nav.to !== "back" && out.nav.to !== "registers") setHeard(heardBefore);
+        }
         if (out.quiet) {
           quietRef.current = true;
           setQuiet(true);
@@ -791,8 +810,15 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     };
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape" && ui === "listening" && session.current && !document.querySelector("dialog[open]")) {
-        finishMic();
+      if (e.key === "Escape") {
+        // A sheet closes itself on Esc.
+        if (document.querySelector("dialog[open]")) return;
+        if (ui === "listening" && session.current) {
+          finishMic();
+          return;
+        }
+        const el = e.target as HTMLElement | null;
+        if (awayRef.current && !el?.closest("input, textarea, select, [contenteditable]")) backRef.current();
         return;
       }
       if (busyTarget(e)) return;
@@ -967,6 +993,135 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     saveSetting({ text: size });
   }, []);
 
+  /** Close every sheet over the page. */
+  const closeSheets = useCallback(() => {
+    setSheet(null);
+    setMeOpen(false);
+    setSheetPage(false);
+    setEntryOpen(false);
+  }, []);
+
+  /** The home screen: greeting, today's work and the registers, nothing half-said. */
+  const goHome = useCallback(() => {
+    flowRef.current = initialState();
+    setFlow(flowRef.current);
+    setHeard("");
+    setInterim("");
+    setLines([]);
+    setLastSaved(null);
+    setDecided(null);
+    setJustLearned(null);
+    setTyped("");
+    setBpText("");
+    setPreview(false);
+    setResumed(false);
+    setRegOpen(false);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  /** Where a spoken "go back", "रजिस्टर खोलो", "monthly report" or "हिंदी में" takes her. */
+  const applyNav = useCallback(
+    (nav: Nav) => {
+      switch (nav.to) {
+        case "back":
+          goHome();
+          return;
+        case "registers":
+          // A screen of its own: the last answer goes, the register opens at the tab she named.
+          closeSheets();
+          goHome();
+          setRegOpen(true);
+          if (nav.tab) setRegTab(nav.tab);
+          setTimeout(() => document.querySelector(".register-access")?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+          return;
+        case "page":
+          closeSheets();
+          setSheetPage(true);
+          return;
+        case "language":
+          if (nav.lang) pickLanguage("app", nav.lang);
+          else {
+            closeSheets();
+            setSheet("app");
+          }
+          return;
+        case "me":
+          closeSheets();
+          if (!presenting()) setMeOpen(true);
+          return;
+        case "type":
+          closeSheets();
+          setEditBp(false);
+          setEntryOpen(true);
+          return;
+        case "sound":
+          quietRef.current = false;
+          setQuiet(false);
+          saveQuiet(false);
+          return;
+      }
+    },
+    [closeSheets, goHome, pickLanguage],
+  );
+  useEffect(() => {
+    navRef.current = applyNav;
+  }, [applyNav]);
+
+  /** One step back. In a visit the conversation decides: a visit she has started dictating asks before it goes. */
+  const back = useCallback(() => {
+    const f = flowRef.current;
+    if (inVisit(f) || f.work || f.historyReturn) {
+      submitText("back", undefined, PACKS[uiLang].ui.back);
+      return;
+    }
+    interrupt();
+    setUi("idle");
+    goHome();
+  }, [goHome, interrupt, submitText, uiLang]);
+  useEffect(() => {
+    backRef.current = back;
+  }, [back]);
+
+  /**
+   * The microphone inside a sheet. The sheet closes and Didi listens: "back"
+   * was that step back; anything else is handled as if said on the page.
+   */
+  const sheetMic = useCallback(() => {
+    if (!bootRef.current || writing.current) return;
+    closeSheets();
+    const mine = interrupt();
+    const mode = sttMode();
+    heardByRef.current = mode;
+    if (mode === "none") {
+      report(new SttError("unsupported"));
+      return;
+    }
+    navigator.vibrate?.(20);
+    tapSession.current = true;
+    setInterim("");
+    void playCue("open");
+    setUi("listening");
+    const s = listen(mode, { lang: voiceRef.current, onInterim: setInterim, onLevel: setMicLevel, onRecording: active => { if (mine === run.current) { feed.recording(active); setUi(active ? "listening" : "thinking"); } }, onTranscribed });
+    session.current = s;
+    s.autoStop({ silenceMs: 1600, waitMs: 8000 });
+    s.result.then(
+      (text) => {
+        if (mine !== run.current) return;
+        if (!text.trim() || navCommand(text)?.to === "back") {
+          if (text.trim()) void playCue("close");
+          setInterim("");
+          setUi("idle");
+          return;
+        }
+        void playCue("close");
+        void handle(text, mine, undefined, true);
+      },
+      (err) => {
+        if (mine === run.current) report(err);
+      },
+    );
+  }, [closeSheets, feed, handle, interrupt, onTranscribed, report, setMicLevel, sttMode]);
+
   const saved = flow.phase === "saved";
   // Her BP at the visit before this one, shown under today's.
   const draftId = flow.draft?.values.patientId;
@@ -1008,6 +1163,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
   const w = words(uiLang);
   const copy = workerWords(uiLang);
+  const micInSheet = (
+    <button type="button" className="icon-btn sheet-mic" onClick={sheetMic} aria-label={copy.tap} title={copy.tap}>
+      <MicIcon size={22} />
+    </button>
+  );
   const sharing = /^[A-F0-9]{10}$/.test(pairing) || pairing==="Sharing · Stop";
   const pairLabel = pairing.startsWith("Unavailable") ? w.retry : pairing==="Reconnecting…" ? w.retry+"…" : pairing==="Connecting…" ? "…" : pairing==="Sharing · Stop" ? copy.share : pairing;
   const active = inVisit(flow) || !!flow.work || !!flow.historyReturn;
@@ -1018,6 +1178,42 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     setEntryOpen(true);
   };
   const home = !active && !saved && !lines.length && !heard && !interim;
+  /** Anywhere but the plain home screen: the header shows Back, and the phone's back button comes here. */
+  const away = active || saved || lines.length > 0 || !!heard || preview || regOpen;
+  const awayRef = useRef(false);
+  const pushed = useRef(false);
+  const skipPop = useRef(false);
+  /** Counts back presses, so a step back that leaves her away from home puts the entry back. */
+  const [pops, setPops] = useState(0);
+  useEffect(() => {
+    awayRef.current = away;
+    // The projector frame shares the observer's history: leave it alone.
+    if (presenting()) return;
+    if (away && !pushed.current) {
+      history.pushState({ boldidi: "away" }, "");
+      pushed.current = true;
+    } else if (!away && pushed.current) {
+      // Home by another way: take back the entry, so the phone's back button leaves the app next time.
+      pushed.current = false;
+      skipPop.current = true;
+      history.back();
+    }
+  }, [away, pops]);
+  useEffect(() => {
+    if (presenting()) return;
+    const onPop = () => {
+      if (skipPop.current) {
+        skipPop.current = false;
+        return;
+      }
+      if (!pushed.current) return;
+      pushed.current = false;
+      backRef.current();
+      setPops((n) => n + 1);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const saveError = copy.saveError;
   const problemMessage = problem && (["unsupported","language","provider","network"].includes(problem)
     ? p.notCaught+" "+t.typeLabel
@@ -1035,13 +1231,19 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     <div className="app worker">
       <header className="bar">
         <div className="bar-in">
-          <div className="brand">
-            <MarkIcon />
-            <div>
-              <p className="wordmark">{t.brand}</p>
-
+          {away ? (
+            <button type="button" className="back-pill" onClick={back}>
+              <BackIcon />
+              <span>{t.back}</span>
+            </button>
+          ) : (
+            <div className="brand">
+              <MarkIcon />
+              <div>
+                <p className="wordmark">{t.brand}</p>
+              </div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             className="quiet-pill"
@@ -1153,7 +1355,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             />
           )}
 
-          {saved && <button className="next-house" onClick={()=>{interrupt();setUi("idle");flowRef.current=initialState();setFlow(flowRef.current);setHeard("");setLines([]);setLastSaved(null);setDecided(null);setJustLearned(null);setTyped("");setBpText("");window.scrollTo({top:0});}}>{w.start} →</button>}
+          {saved && <button className="next-house" onClick={()=>{interrupt();setUi("idle");goHome();}}>{w.start} →</button>}
           {answers.length > 0 && (
             <section className="big" aria-label={t.tapInstead}>
 
@@ -1262,7 +1464,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
           />}
           {flow.draft && active && flow.phase!=="cancelling" && <button type="button" className="discard" onClick={()=>submitText(voicePack.samples.cancel,undefined,t.tryCancel)}>{t.tryCancel}</button>}
 
-          {db && boot && !active && <details className="register-access" onToggle={e=>{if(e.currentTarget.open)e.currentTarget.scrollIntoView({block:"start"})}}>
+          {db && boot && !active && <details className="register-access" open={regOpen} onToggle={e=>{const open=e.currentTarget.open;setRegOpen(open);if(open)e.currentTarget.scrollIntoView({block:"start"})}}>
             <summary><span>{t.registersTitle}</span><ChevronIcon/></summary>
             <Registers
               db={db}
@@ -1273,18 +1475,21 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
               flags={flags}
               unsent={unsent}
               onExport={() => setSheetPage(true)}
+              tab={regTab}
+              onTab={setRegTab}
             />
           </details>}
         </div>
       </main>
 
       {db && boot && (
-        <RegisterSheet open={sheetPage} db={db} today={boot.today} lang={uiLang} ashaName={profile.name} place={profile.place} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} />
+        <RegisterSheet mic={micInSheet} open={sheetPage} db={db} today={boot.today} lang={uiLang} ashaName={profile.name} place={profile.place} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} />
       )}
 
-      <MeSheet open={meOpen} lang={uiLang} profile={profile} onProfile={onProfile} onLock={onLock} onRestored={onRestored} onClose={() => setMeOpen(false)} />
+      <MeSheet mic={micInSheet} open={meOpen} lang={uiLang} profile={profile} onProfile={onProfile} onLock={onLock} onRestored={onRestored} onClose={() => setMeOpen(false)} />
 
       <LanguageSheet
+        mic={micInSheet}
         onVoice={()=>openSheet("voice")}
         learned={learned}
         onForget={forgetWord}

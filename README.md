@@ -45,6 +45,24 @@ Work commands prioritize Hindi, Hinglish and English. Use the localized worklist
 
 For the routine newborn scheduling demo, say “गीता पासवान की कल अस्पताल में डिलीवरी हुई” and confirm. Ask “Geeta HBNC” for dates or “Geeta HBNC done” to confirm the oldest due milestone. One routine birth per enrolled woman is supported, today or yesterday, with the birth date counted as day one. The schedule uses [NHM HBNC visit days](https://nhm.gov.in/images/pdf/communitisation/asha/Orders-Guidelines/HBNC_Operational_Guidelines_English.pdf). Special discharge schedules, clinical assessments and multiple births are outside this demo. Verify local programme guidance before field use.
 
+## Move around by voice
+
+Say where to go. A sentence counts as a command only when it holds nothing but the command and polite words, so a visit that contains "wapas" or "register" is still read as a visit. Commands are understood on the phone, with no network call.
+
+| Say | Result |
+| --- | --- |
+| go back · वापस जाओ · पीछे · मागे जा · ফিরে যাও · వెనక్కి · பின்னால் · પાછા · ಹಿಂದೆ · തിരികെ · ਵਾਪਸ | Home. Mid-visit, if she has dictated anything, it asks "Discard this visit?" first, and "back" again keeps the visit. |
+| open register · रजिस्टर खोलो | The registers |
+| due list · आने वाली विजिट · monthly report · मासिक रिपोर्ट · ANC register | That register tab |
+| register page · रजिस्टर का पन्ना | The page for the ANM, to share or print |
+| change language · भाषा बदलो · settings | The language and settings sheet |
+| Hindi · हिंदी में बात करो · switch to Tamil · தமிழ் | That language, straight away |
+| my details · मेरी जानकारी | Her details |
+| type · टाइप करो | The keyboard |
+| awaaz chalu karo · unmute | Quiet mode off |
+
+Every on-screen label also works as a command in its own language. The header shows **Back** on every screen but home, the phone's back button does the same, and Esc does it on a computer. Each sheet has its own mic: it closes the sheet and listens.
+
 ## Try it in one minute
 
 1. Choose your language on first use. The language button at the top changes the screen and voice together. The **Speaking language** option inside that picker changes only the language you speak and hear, so the screen can stay in English while you speak Hindi or Tamil.

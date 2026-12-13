@@ -861,3 +861,43 @@
     width: 100%;
   }
 }
+
+/* Back: in place of the name whenever she is anywhere but home. Same target size as the pills beside it. */
+.worker .bar .back-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 650;
+  font-size: 1.05rem;
+}
+.worker .bar .back-pill:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.worker .bar .back-pill:focus-visible {
+  outline: 3px solid var(--haldi);
+  outline-offset: 2px;
+}
+@media (max-width: 350px) {
+  .worker .bar .back-pill span {
+    display: none;
+  }
+}
+
+/* A sheet's own microphone, beside its close button: haldi, like the main mic. */
+.head-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-dialog .icon-btn.sheet-mic {
+  background: #ffbf35;
+  color: #171d4d;
+}
