@@ -229,6 +229,7 @@ function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
   let stopped = false;
   let cancelled = false;
   let auto: { silenceMs: number; waitMs: number; since: number } | null = null;
+  let manual = false;
   let spoke = false;
   let lastLoud = 0;
 
@@ -253,7 +254,7 @@ function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
       const name = (err as { name?: string }).name ?? "";
       throw new SttError(name === "NotFoundError" ? "no-mic" : "blocked", name);
     }
-    if (cancelled) {
+    if (cancelled || stopped) {
       cleanup();
       return "";
     }
@@ -298,14 +299,15 @@ function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
       }
     }, 60);
 
-    if (stopped) stop();
     await ended;
     opts.onRecording?.(false);
     const heldMs = performance.now() - startedAt;
     cleanup();
 
     if (cancelled) return "";
-    if (auto && !spoke) return ""; // nobody answered: do not upload silence
+    // A noisy first quarter-second can set the noise floor above the speaker.
+    // Only automatic timeouts should discard a clip on that heuristic.
+    if (!manual && auto && !spoke) return "";
     const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
     if (heldMs < 350 || blob.size < 1500) return "";
 
@@ -340,7 +342,10 @@ function listenRecorded(opts: ListenOptions, onDevice: boolean): ListenSession {
   })();
 
   return {
-    stop,
+    stop() {
+      manual = true;
+      stop();
+    },
     cancel() {
       cancelled = true;
       stop();

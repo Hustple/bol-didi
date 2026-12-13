@@ -149,7 +149,7 @@ const kn: Pack = {
     sayAnswer: "ಮೈಕ್ ಒತ್ತಿ ಹಿಡಿದು ಉತ್ತರಿಸಿ",
     replay: "ಮತ್ತೆ ಕೇಳಿ",
     holdToSpeak: "ಮಾತನಾಡಲು ಒತ್ತಿ ಹಿಡಿಯಿರಿ",
-    stopListening: "ಕೇಳುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    stopListening: "ನಿಲ್ಲಿಸಲು ಒತ್ತಿ",
     typeLabel: "ನೀವು ಹೇಳುವುದನ್ನು ಟೈಪ್ ಮಾಡಿ",
     typePlaceholder: "ಸುನೀತಾ ದೇವಿ, ಏಳನೇ ತಿಂಗಳು, ಬಿಪಿ 150 ಬೈ 95…",
     send: "ಕಳುಹಿಸಿ",

@@ -145,7 +145,7 @@ const gu: Pack = {
     sayAnswer: "માઇક દબાવીને જવાબ આપો",
     replay: "ફરી સાંભળો",
     holdToSpeak: "બોલવા માટે દબાવી રાખો",
-    stopListening: "સાંભળવાનું બંધ કરો",
+    stopListening: "રોકવા માટે દબાવો",
     typeLabel: "જે બોલવાનું હતું તે લખો",
     typePlaceholder: "સુનીતા દેવી, સાતમો મહિનો, બીપી 150 બાય 95…",
     send: "મોકલો",

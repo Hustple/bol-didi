@@ -147,7 +147,7 @@ const en: Pack = {
     sayAnswer: "Tap the mic to answer",
     replay: "Hear again",
     holdToSpeak: "Hold to speak",
-    stopListening: "Stop listening",
+    stopListening: "Tap to stop",
     typeLabel: "Type what you would say",
     typePlaceholder: "Sunita Devi, 7th month, BP 150 over 95…",
     send: "Send",

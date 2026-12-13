@@ -145,7 +145,7 @@ const pa: Pack = {
     sayAnswer: "ਮਾਈਕ ਦਬਾ ਕੇ ਜਵਾਬ ਦਿਓ",
     replay: "ਫਿਰ ਸੁਣੋ",
     holdToSpeak: "ਬੋਲਣ ਲਈ ਦਬਾ ਕੇ ਰੱਖੋ",
-    stopListening: "ਸੁਣਨਾ ਬੰਦ ਕਰੋ",
+    stopListening: "ਰੋਕਣ ਲਈ ਦਬਾਓ",
     typeLabel: "ਜੋ ਬੋਲਣਾ ਸੀ, ਉਹ ਲਿਖੋ",
     typePlaceholder: "ਸੁਨੀਤਾ ਦੇਵੀ, ਸੱਤਵਾਂ ਮਹੀਨਾ, ਬੀਪੀ 150 ਬਟਾ 95…",
     send: "ਭੇਜੋ",

@@ -145,7 +145,7 @@ const mr: Pack = {
     sayAnswer: "माइक दाबून उत्तर द्या",
     replay: "पुन्हा ऐका",
     holdToSpeak: "बोलण्यासाठी दाबून धरा",
-    stopListening: "ऐकणं थांबवा",
+    stopListening: "थांबवण्यासाठी दाबा",
     typeLabel: "जे बोलला असता ते लिहा",
     typePlaceholder: "सुनीता देवी, सातवा महिना, बीपी 150 बाय 95…",
     send: "पाठवा",

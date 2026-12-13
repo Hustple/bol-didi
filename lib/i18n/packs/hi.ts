@@ -160,7 +160,7 @@ const hi: Pack = {
     sayAnswer: "माइक दबाकर जवाब दें",
     replay: "फिर सुनें",
     holdToSpeak: "बोलने के लिए दबाकर रखें",
-    stopListening: "सुनना बंद करें",
+    stopListening: "रोकने के लिए दबाएँ",
     typeLabel: "जो बोलतीं, वह लिखिए",
     typePlaceholder: "सुनीता देवी, सातवां महीना, बी पी 150 बटा 95…",
     send: "भेजें",

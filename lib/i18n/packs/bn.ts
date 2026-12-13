@@ -145,7 +145,7 @@ const bn: Pack = {
     sayAnswer: "মাইক চেপে উত্তর দিন",
     replay: "আবার শুনুন",
     holdToSpeak: "বলতে চেপে ধরে রাখুন",
-    stopListening: "শোনা বন্ধ করুন",
+    stopListening: "থামাতে চাপুন",
     typeLabel: "যা বলতেন, তা লিখুন",
     typePlaceholder: "সুনীতা দেবী, সাত মাস, বিপি 150 বাই 95…",
     send: "পাঠান",

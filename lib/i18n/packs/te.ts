@@ -146,7 +146,7 @@ const te: Pack = {
     sayAnswer: "మైక్ నొక్కి పట్టి జవాబు చెప్పండి",
     replay: "మళ్ళీ విను",
     holdToSpeak: "మాట్లాడటానికి నొక్కి పట్టండి",
-    stopListening: "వినడం ఆపు",
+    stopListening: "ఆపడానికి నొక్కండి",
     typeLabel: "మీరు చెప్పేది టైప్ చేయండి",
     typePlaceholder: "సునీత దేవి, ఏడవ నెల, బీపీ 150 బై 95…",
     send: "పంపు",

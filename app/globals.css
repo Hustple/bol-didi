@@ -480,16 +480,19 @@ ol {
 }
 
 .mic[data-ui="listening"] {
-  background: #fff;
+  background: #b51e31;
+  color: #fff;
 }
 
 .mic[data-ui="listening"] .mic-ring {
+  inset: -4px;
   opacity: 1;
-  transform: scale(calc(1 + var(--level) * 0.5));
+  transform: scale(calc(1 + var(--level) * 0.10));
   transition: transform 60ms linear;
 }
 
 .mic[data-ui="listening"]::after {
+  inset: -4px;
   animation: breathe 1.6s ease-out infinite;
 }
 
@@ -1376,7 +1379,7 @@ ol {
 
 @keyframes breathe {
   0% { opacity: 0.8; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.14); }
 }
 
 @keyframes spin {

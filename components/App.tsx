@@ -232,7 +232,7 @@ function bigAnswers(flow: FlowState, voice: Pack, ui: Pack["ui"], patients: Pati
 }
 
 function statusText(ui: Ui, flow: FlowState, t: Pack["ui"]): string {
-  if (ui === "listening") return t.listening;
+  if (ui === "listening") return `${t.listening} ${t.stopListening}`;
   if (ui === "thinking") return t.thinking;
   if (ui === "speaking") return t.speaking;
   if (flow.work?.kind === "confirm" || flow.phase === "confirming" || flow.phase === "cancelling") return t.sayYesNo;
@@ -303,6 +303,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const run = useRef(0);
   const session = useRef<ListenSession | null>(null);
   const tapSession = useRef(false);
+  const manualStop = useRef(false);
+  const spaceHeld = useRef(false);
   const pressedAt = useRef(0);
   const micRef = useRef<HTMLButtonElement>(null);
   const speaker = useRef<Speaker | null>(null);
@@ -665,7 +667,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
 
         // The reply window: the mic opens by itself for six seconds.
         const mode = sttMode();
-        if (!voice || !out.listen || mode === "none") {
+        if (manualStop.current || !voice || !out.listen || mode === "none") {
           setUi("idle");
           return;
         }
@@ -706,18 +708,30 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     speaker.current?.cancel();
     session.current?.cancel();
     session.current = null;
+    manualStop.current = false;
+    pressedAt.current = 0;
     speaker.current?.unlock();
     unlockCues();
     setProblem(null);
     return run.current;
   }, [feed]);
 
+  // Finish this turn without opening another microphone window after the reply.
+  const finishMic = useCallback(() => {
+    if (!session.current || manualStop.current) return;
+    manualStop.current = true;
+    pressedAt.current = 0;
+    navigator.vibrate?.(20);
+    session.current.stop();
+    setUi("thinking");
+  }, []);
+
   const pressMic = useCallback(() => {
-    if (!bootRef.current || writing.current) return;
+    if (!bootRef.current || writing.current || ui === "thinking") return;
     window.scrollTo({top:0});
     // A second tap ends a hands-free recording.
-    if (ui === "listening" && session.current && tapSession.current) {
-      session.current.stop();
+    if (ui === "listening" && session.current) {
+      finishMic();
       return;
     }
     const mine = interrupt();
@@ -751,7 +765,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
         if (mine === run.current) report(err);
       },
     );
-  }, [feed, handle, interrupt, onTranscribed, report, setMicLevel, sttMode, ui]);
+  }, [feed, finishMic, handle, interrupt, onTranscribed, report, setMicLevel, sttMode, ui]);
 
   const releaseMic = useCallback(() => {
     const s = session.current;
@@ -774,18 +788,17 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       if (document.querySelector("dialog[open]")) return true;
       return !!el?.closest("input, textarea, select, button, a, summary, [contenteditable], [role=tab]");
     };
-    let held = false;
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape" && session.current && !document.querySelector("dialog[open]")) {
-        session.current.stop();
+      if (e.key === "Escape" && ui === "listening" && session.current && !document.querySelector("dialog[open]")) {
+        finishMic();
         return;
       }
       if (busyTarget(e)) return;
       if (e.key === " ") {
         e.preventDefault();
-        if (!e.repeat && !held) {
-          held = true;
+        if (!e.repeat && !spaceHeld.current) {
+          spaceHeld.current = true;
           pressMic();
         }
       } else if (e.key === "/") {
@@ -797,8 +810,8 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.key === " " && held) {
-        held = false;
+      if (e.key === " " && spaceHeld.current) {
+        spaceHeld.current = false;
         releaseMic();
       }
     };
@@ -808,7 +821,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [pressMic, releaseMic, interrupt]);
+  }, [pressMic, releaseMic, interrupt, finishMic, ui]);
 
   const submitText = useCallback(
     (text: string,targetVisit?:string, actionLabel?:string) => {
@@ -1170,10 +1183,11 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
                 type="button"
                 className="mic"
                 data-ui={ui}
-                disabled={!boot}
-                aria-label={ui === "listening" ? t.stopListening : copy.tap}
+                disabled={!boot || ui === "thinking"}
+                aria-label={ui === "listening" ? t.stopListening : ui === "thinking" ? t.thinking : copy.tap}
                 onClick={(e)=>{if(e.detail===0 && !pressedAt.current){pressMic();releaseMic();}}}
                 onPointerDown={(e) => {
+                  if (!e.isPrimary || e.button !== 0) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   pressMic();
                 }}
