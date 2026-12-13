@@ -4,6 +4,8 @@ import { appStorage, presenting } from "@/lib/observer/presentation";
 
 import { WorkerFeed } from "@/lib/observer/worker";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { PrintReport, type ReportKind } from "./PrintReport";
 import { AlertIcon, BackIcon, ChevronIcon, GlobeIcon, KeyboardIcon, MarkIcon, MicIcon, PlayIcon, SendIcon, SpeakerIcon, PersonIcon, SpeakerOffIcon, StopIcon } from "./icons";
 import { LanguageSheet, TEXT_SIZES, type SheetMode } from "./LanguageSheet";
 import { applyTheme, isTheme, type Theme } from "@/lib/theme";
@@ -294,6 +296,13 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
   const checkinsRef = useRef<Checkin[]>([]);
   const [sentAt, setSentAt] = useState<number | undefined>(undefined);
   const [sheetPage, setSheetPage] = useState(false);
+  // The report being printed: rendered into <body> so print CSS can show it alone.
+  const [printing, setPrinting] = useState<ReportKind | null>(null);
+  const printReport = useCallback((kind: ReportKind) => {
+    // On the page before the print dialog takes its snapshot.
+    flushSync(() => setPrinting(kind));
+    window.print();
+  }, []);
   const [wellbeing, setWellbeing] = useState<Settings["wellbeing"]>({});
   const [resumed, setResumed] = useState(false);
   const entryRef = useRef<HTMLDialogElement>(null);
@@ -1475,6 +1484,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
               flags={flags}
               unsent={unsent}
               onExport={() => setSheetPage(true)}
+              onPrint={printReport}
               tab={regTab}
               onTab={setRegTab}
             />
@@ -1483,8 +1493,10 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
       </main>
 
       {db && boot && (
-        <RegisterSheet mic={micInSheet} open={sheetPage} db={db} today={boot.today} lang={uiLang} ashaName={profile.name} place={profile.place} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} />
+        <RegisterSheet mic={micInSheet} open={sheetPage} db={db} today={boot.today} lang={uiLang} ashaName={profile.name} place={profile.place} unsent={unsent} onSent={markSent} onClose={() => setSheetPage(false)} onPrint={() => printReport("anc")} />
       )}
+
+      {db && boot && <PrintReport kind={printing} db={db} today={boot.today} lang={uiLang} ashaName={profile.name} place={profile.place} />}
 
       <MeSheet mic={micInSheet} open={meOpen} lang={uiLang} profile={profile} onProfile={onProfile} onLock={onLock} onRestored={onRestored} onClose={() => setMeOpen(false)} />
 

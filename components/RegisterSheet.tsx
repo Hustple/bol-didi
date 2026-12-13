@@ -21,6 +21,8 @@ interface Props {
   /** She sent or printed the page: the unsent count starts again from here. */
   onSent: () => void;
   onClose: () => void;
+  /** Print the register page, or save it as a PDF. */
+  onPrint: () => void;
 }
 
 /*
@@ -29,7 +31,7 @@ interface Props {
   "Send to ANM" opens the phone's share sheet (WhatsApp is usually first);
   where there is none, WhatsApp directly. "Print" makes a clean A4 page or a PDF.
 */
-export function RegisterSheet({ mic, open, db, today, lang, ashaName, place, unsent, onSent, onClose }: Props) {
+export function RegisterSheet({ mic, open, db, today, lang, ashaName, place, unsent, onSent, onClose, onPrint }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [shared, setShared] = useState(false);
   const p = PACKS[lang];
@@ -45,12 +47,6 @@ export function RegisterSheet({ mic, open, db, today, lang, ashaName, place, uns
     if (!open && d.open) d.close();
   }, [open]);
 
-  // Printing is a dialog-only page: the rest of the app is hidden by print CSS.
-  useEffect(() => {
-    document.documentElement.toggleAttribute("data-printing-sheet", open);
-    return () => document.documentElement.removeAttribute("data-printing-sheet");
-  }, [open]);
-
   const rows = sheetRows(db, today.slice(0, 7));
   const head = headers(lang);
 
@@ -63,10 +59,6 @@ export function RegisterSheet({ mic, open, db, today, lang, ashaName, place, uns
     } catch {
       // She closed the share sheet: nothing was sent.
     }
-  };
-
-  const print = () => {
-    window.print();
   };
 
   return (
@@ -141,7 +133,7 @@ export function RegisterSheet({ mic, open, db, today, lang, ashaName, place, uns
               <SendIcon />
               {t.shareAnm}
             </button>
-            <button type="button" className="page-btn" onClick={print}>
+            <button type="button" className="page-btn" onClick={onPrint}>
               {t.printSheet}
             </button>
           </div>

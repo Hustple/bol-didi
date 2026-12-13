@@ -1,13 +1,40 @@
-// Listening with no network: Whisper small, running on the phone.
+// Listening with no network: Whisper, running on the phone.
 //
-// Downloaded once, on Wi-Fi, when she asks for it (about 250 MB, 8-bit). The
+// Downloaded once, on Wi-Fi, when she asks for it (8-bit). Phones get Whisper
+// base (about 80 MB): small (about 250 MB) runs out of memory in a phone
+// browser and the download fails. Computers keep small, which hears better. The
 // files stay in the browser's cache, so after that it works in airplane mode.
 // It only turns speech into text: understanding stays with the rule reader
 // and danger stays with the fixed clinical rules, exactly as online.
 
 import { LANG_INFO, type Lang } from "../i18n/langs";
 
-export const WHISPER_MODEL = "onnx-community/whisper-small";
+const SMALL = { id: "onnx-community/whisper-small", mb: 250 };
+const BASE = { id: "onnx-community/whisper-base", mb: 80 };
+
+function onPhone(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const n = navigator as Navigator & { userAgentData?: { mobile?: boolean }; deviceMemory?: number };
+  if (n.userAgentData?.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(n.userAgent)) return true;
+  // iPads report themselves as Macs; a touch screen gives them away.
+  if (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1) return true;
+  return (n.deviceMemory ?? 8) <= 4;
+}
+
+function model() {
+  return onPhone() ? BASE : SMALL;
+}
+
+/** The model this device downloads. */
+export function whisperModel(): string {
+  return model().id;
+}
+
+/** About how many MB the download is on this device. */
+export function whisperSizeMb(): number {
+  return model().mb;
+}
 const READY_KEY = "boldidi.whisper";
 /** Whisper's own names for our languages. */
 const WHISPER_LANG: Record<Lang, string> = {
@@ -45,7 +72,7 @@ export function onWhisper(fn: (s: WhisperState) => void): () => void {
 /** She has downloaded it on this phone before (the files are in the cache). */
 export function whisperDownloaded(): boolean {
   try {
-    return window.localStorage.getItem(READY_KEY) === WHISPER_MODEL;
+    return window.localStorage.getItem(READY_KEY) === model().id;
   } catch {
     return false;
   }
@@ -66,9 +93,13 @@ export function loadWhisper(): Promise<Transcriber> {
     env.useBrowserCache = true;
     // The runtime's own files are served by us, so they work offline too.
     const wasm = env.backends.onnx.wasm;
-    if (wasm) wasm.wasmPaths = "/ort/";
+    if (wasm) {
+      wasm.wasmPaths = "/ort/";
+      // Safari on iPhone and iPad runs out of memory with the threaded runtime: one thread there.
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent))) wasm.numThreads = 1;
+    }
     const sizes = new Map<string, { loaded: number; total: number }>();
-    const p = await pipeline("automatic-speech-recognition", WHISPER_MODEL, {
+    const p = await pipeline("automatic-speech-recognition", model().id, {
       device: "wasm",
       dtype: { encoder_model: "q8", decoder_model_merged: "q8" },
       progress_callback: (e: { status: string; file?: string; loaded?: number; total?: number }) => {
@@ -85,7 +116,7 @@ export function loadWhisper(): Promise<Transcriber> {
     });
     asr = p as unknown as Transcriber;
     try {
-      window.localStorage.setItem(READY_KEY, WHISPER_MODEL);
+      window.localStorage.setItem(READY_KEY, model().id);
     } catch {
       // Storage blocked: it still works this session.
     }
