@@ -88,6 +88,14 @@ export function ChevronIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+export function BackIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={2.4}>
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
 export function CloseIcon({ size = 22 }: { size?: number }) {
   return (
     <svg {...base} width={size} height={size}>

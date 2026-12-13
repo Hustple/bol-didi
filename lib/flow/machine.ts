@@ -8,6 +8,7 @@ import { hasAnyField, matchPatients, pickChoice } from "../extract/rules";
 import { tokenize } from "../extract/numbers";
 import { isRiskQuestion } from "../data/registers";
 import { HELP_LINE, isHelp, isRepeat, isStartOver, runCommand } from "./commands";
+import { NAV_BUSY, navCommand, SOUND_ON, type Nav } from "./navigate";
 import { alertLines, echo, question, readback, rejection, SAY, savedLine, trendLine, whichLine } from "./speech";
 import {
   FIELD_KEYS,
@@ -89,6 +90,8 @@ export interface Outcome {
   closed?: { visitId: string };
   /** She asked for quiet mode by voice. */
   quiet?: boolean;
+  /** She asked to move around the app: back, a register, a sheet. */
+  nav?: Nav;
 }
 
 /** Below this, a field is shown amber and never treated as certain. */
@@ -487,10 +490,69 @@ export function step(state: FlowState, heard: Heard, ctx: FlowContext): Outcome 
     return { state, say: state.said.say, listen: state.said.listen };
   }
   const out = turn(state, heard, ctx);
-  return { ...out, state: { ...out.state, said: { say: out.say, listen: out.listen } } };
+  // Moving around says nothing new: "repeat" still has the last reply, and home has none.
+  const said = out.nav && !out.say.length ? (out.nav.to === "back" ? undefined : state.said) : { say: out.say, listen: out.listen };
+  return { ...out, state: { ...out.state, said } };
+}
+
+const inVisit = (s: FlowState) => s.phase === "confirming" || s.phase === "asking" || s.phase === "choosing" || s.phase === "cancelling";
+
+/** The question she was in the middle of, to say again after a detour. */
+function reminder(s: FlowState, ctx: FlowContext): Line[] {
+  if (s.work?.kind === "confirm") return [s.work.prompt];
+  if (s.work?.kind === "fill") return [question(s.work.field)];
+  if (s.phase === "cancelling") return [SAY.cancelAsk];
+  if (s.phase === "choosing") return [whichLine(ctx.patients.filter((p) => s.choices.includes(p.id)))];
+  if (s.phase === "asking" && s.pending) return [question(s.pending)];
+  if (s.phase === "confirming" && s.draft) return [readback(s.draft.values, s.reading)];
+  return [];
+}
+
+/**
+ * "Go back", "रजिस्टर खोलो", "हिंदी में": move around the app. A visit she has
+ * started dictating is never dropped without a yes; a question with nothing
+ * said into it yet (a tapped "new visit", the guided name prompt) is.
+ */
+function navigate(state: FlowState, nav: Nav, heard: Heard, ctx: FlowContext): Outcome {
+  const home: Outcome = { state: { ...initialState(), misses: 0 }, say: [], listen: false, nav: { to: "back" } };
+  const visit = inVisit(state) && !!state.draft && !state.work && !state.historyReturn;
+  const dictated = visit && !!state.draft?.transcript.length;
+
+  if (nav.to === "back") {
+    // "Which Sunita?" asked for a lookup: drop the question, back to where she was.
+    if (state.historyReturn) {
+      const prior = state.historyReturn;
+      return inVisit(prior) && prior.draft
+        ? { state: prior, say: [SAY.keptGoing, ...reminder(prior, ctx)], listen: true }
+        : home;
+    }
+    if (state.work) return home;
+    // Asked "drop this visit?", back means no: the question goes, the visit stays.
+    if (state.phase === "cancelling") return fromCancelling(state, { ...heard, intent: "no" }, ctx);
+    if (dictated) return { state: { ...state, phase: "cancelling", resume: state.phase }, say: [SAY.cancelAsk], listen: true };
+    return home;
+  }
+
+  // The registers are not on screen during a visit: the visit comes first.
+  if (nav.to === "registers" && (inVisit(state) || state.work || state.historyReturn)) {
+    if (dictated) return { state, say: [NAV_BUSY, ...reminder(state, ctx)], listen: true };
+    return { ...home, nav };
+  }
+  if (nav.to === "sound") {
+    const again = reminder(state, ctx);
+    return { state: { ...state, misses: 0 }, say: [SOUND_ON, ...again], listen: again.length > 0, nav };
+  }
+  // A sheet over the page, or the language: whatever she was doing waits underneath.
+  return { state: { ...state, misses: 0 }, say: [], listen: false, nav };
 }
 
 function turn(state: FlowState, heard: Heard, ctx: FlowContext): Outcome {
+  const nav = navCommand(heard.text);
+  if (nav) return navigate(state, nav, heard, ctx);
+  // "Cancel" with nothing to cancel: home, not "I didn't catch that".
+  if ((state.phase === "idle" || state.phase === "saved") && !state.work && !state.historyReturn && heard.intent === "cancel" && tokenize(heard.text).length <= 3) {
+    return { state: { ...initialState(), misses: 0 }, say: [], listen: false, nav: { to: "back" } };
+  }
   if (leavesChoice(state, heard, ctx)) {
     const back = state.historyReturn ?? { ...initialState(), misses: 0 };
     // A bare "no" or "cancel": drop the question and carry on.

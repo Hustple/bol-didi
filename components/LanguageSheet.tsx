@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { CheckIcon, CloseIcon, MoonIcon, SunIcon, TextSizeIcon, ThemeAutoIcon } from "./icons";
 import { THEMES, type Theme } from "@/lib/theme";
 import type { LearnedWord } from "@/lib/learn/words";
@@ -12,6 +12,8 @@ export type SheetMode = "app" | "voice";
 export const TEXT_SIZES = [1, 1.125, 1.25] as const;
 
 interface Props {
+  /** The microphone, so she can leave the sheet or pick a language by voice. */
+  mic?: ReactNode;
   onVoice: () => void;
   mode: SheetMode | null;
   uiLang: Lang;
@@ -44,7 +46,7 @@ function languageName(l: Lang, uiLang: Lang): string {
 }
 
 /** The language picker: every language written in its own script, as big as a button can be. */
-export function LanguageSheet({ onVoice, mode, uiLang, voiceLang, textSize, theme, onTheme, learned, onForget, wellbeingOn, onWellbeing, onPick, onTextSize, onClose }: Props) {
+export function LanguageSheet({ mic, onVoice, mode, uiLang, voiceLang, textSize, theme, onTheme, learned, onForget, wellbeingOn, onWellbeing, onPick, onTextSize, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const t = PACKS[uiLang].ui;
 
@@ -75,9 +77,12 @@ export function LanguageSheet({ onVoice, mode, uiLang, voiceLang, textSize, them
               <h2 id="lang-title">{mode === "voice" ? t.languageVoice : t.languageApp}</h2>
               <p>{mode === "voice" ? t.languageVoiceNote : t.languageAppNote}</p>
             </div>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label={t.close}>
-              <CloseIcon />
-            </button>
+            <div className="head-tools">
+              {mic}
+              <button type="button" className="icon-btn" onClick={onClose} aria-label={t.close}>
+                <CloseIcon />
+              </button>
+            </div>
           </div>
           {mode==="app" && <button type="button" className="choose-voice" onClick={onVoice}>{t.languageVoice} · {LANG_INFO[voiceLang].native} →</button>}
           <ul className="lang-grid">

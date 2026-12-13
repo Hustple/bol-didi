@@ -1,13 +1,15 @@
 "use client";
 import { words } from "@/lib/data/work";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, CloseIcon, SendIcon } from "./icons";
 import { cells, headers, shareText, sheetRows } from "@/lib/data/export";
 import type { Db } from "@/lib/data/store";
 import { monthYear, PACKS, type Lang } from "@/lib/i18n";
 
 interface Props {
+  /** The microphone, so she can leave the page by voice. */
+  mic?: ReactNode;
   open: boolean;
   db: Db;
   today: string;
@@ -29,7 +31,7 @@ interface Props {
   "Send to ANM" opens the phone's share sheet (WhatsApp is usually first);
   where there is none, WhatsApp directly. "Print" makes a clean A4 page or a PDF.
 */
-export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, onSent, onClose, onPrint }: Props) {
+export function RegisterSheet({ mic, open, db, today, lang, ashaName, place, unsent, onSent, onClose, onPrint }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [shared, setShared] = useState(false);
   const p = PACKS[lang];
@@ -73,9 +75,12 @@ export function RegisterSheet({ open, db, today, lang, ashaName, place, unsent, 
                 t.unsent(unsent)
               )}
             </p>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label={t.close}>
-              <CloseIcon />
-            </button>
+            <div className="head-tools">
+              {mic}
+              <button type="button" className="icon-btn" onClick={onClose} aria-label={t.close}>
+                <CloseIcon />
+              </button>
+            </div>
           </div>
 
           <article className="paper" lang={lang}>

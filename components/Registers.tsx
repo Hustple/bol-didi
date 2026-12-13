@@ -9,8 +9,8 @@ import type { Visit } from "@/lib/types";
 import type { Flag } from "@/lib/data/checkins";
 import { alertText, fieldValue } from "@/lib/flow/speech";
 import { ChevronIcon, SearchIcon, SendIcon } from "./icons";
+import type { RegisterTab as Tab } from "@/lib/flow/navigate";
 
-type Tab = "anc" | "due" | "month";
 
 interface Props {
   db: Db;
@@ -26,6 +26,9 @@ interface Props {
   onExport: () => void;
   /** Print the report on this tab, or save it as a PDF. */
   onPrint: (kind: Tab) => void;
+  /** Which register is showing, so a spoken "due list" can open it. */
+  tab: Tab;
+  onTab: (tab: Tab) => void;
 }
 
 /** Name search: either spelling (Devanagari or English), any part, any case. */
@@ -185,8 +188,7 @@ function Monthly({ db, today, lang }: Pick<Props, "db" | "today" | "lang">) {
 }
 
 /** The same saved visits, laid out the three ways she has to report them. */
-export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, onExport, onPrint }: Props) {
-  const [tab, setTab] = useState<Tab>("anc");
+export function Registers({ db, today, newest, lang, voiceLang, flags, unsent, onExport, onPrint, tab, onTab: setTab }: Props) {
   const [find, setFind] = useState("");
   const t = PACKS[lang].ui;
   const tabs: { id: Tab; label: string }[] = [

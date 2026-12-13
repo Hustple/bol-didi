@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, CloseIcon } from "./icons";
 import { PinPad } from "./PinPad";
 import { PACKS, type Lang } from "@/lib/i18n";
@@ -10,6 +10,8 @@ import { Vault, vault } from "@/lib/secure/vault";
 import { loadWhisper, onWhisper, removeWhisper, whisperDownloaded, whisperSizeMb, whisperState, whisperSupported, type WhisperState } from "@/lib/voice/whisper";
 
 interface Props {
+  /** The microphone, so she can leave the sheet by voice. */
+  mic?: ReactNode;
   open: boolean;
   lang: Lang;
   profile: Profile;
@@ -39,7 +41,7 @@ if (typeof window !== "undefined") {
   ANM), the PIN lock, a copy of her records to keep, and putting the app on
   her home screen. Everything here stays on the phone.
 */
-export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, onClose }: Props) {
+export function MeSheet({ mic, open, lang, profile, onProfile, onLock, onRestored, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const t = PACKS[lang].ui;
@@ -127,9 +129,12 @@ export function MeSheet({ open, lang, profile, onProfile, onLock, onRestored, on
         <div className="lang-sheet me">
           <div className="lang-head">
             <h2 id="me-title">{t.me}</h2>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label={t.close}>
-              <CloseIcon />
-            </button>
+            <div className="head-tools">
+              {mic}
+              <button type="button" className="icon-btn" onClick={onClose} aria-label={t.close}>
+                <CloseIcon />
+              </button>
+            </div>
           </div>
 
           {pin ? (
