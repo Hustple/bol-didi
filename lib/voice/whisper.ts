@@ -1,0 +1,140 @@
+// Listening with no network: Whisper small, running on the phone.
+//
+// Downloaded once, on Wi-Fi, when she asks for it (about 250 MB, 8-bit). The
+// files stay in the browser's cache, so after that it works in airplane mode.
+// It only turns speech into text: understanding stays with the rule reader
+// and danger stays with the fixed clinical rules, exactly as online.
+
+import { LANG_INFO, type Lang } from "../i18n/langs";
+
+export const WHISPER_MODEL = "onnx-community/whisper-small";
+const READY_KEY = "boldidi.whisper";
+/** Whisper's own names for our languages. */
+const WHISPER_LANG: Record<Lang, string> = {
+  en: "english", hi: "hindi", bn: "bengali", mr: "marathi", te: "telugu",
+  ta: "tamil", gu: "gujarati", kn: "kannada", ml: "malayalam", pa: "punjabi",
+};
+
+export type WhisperState =
+  | { kind: "none" }
+  | { kind: "loading"; percent: number }
+  | { kind: "ready" }
+  | { kind: "error"; message: string };
+
+type Transcriber = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ text: string } | { text: string }[]>;
+
+let state: WhisperState = { kind: "none" };
+let asr: Transcriber | null = null;
+let loading: Promise<Transcriber> | null = null;
+const listeners = new Set<(s: WhisperState) => void>();
+
+function set(s: WhisperState) {
+  state = s;
+  listeners.forEach((l) => l(s));
+}
+
+export function whisperState(): WhisperState {
+  return state;
+}
+
+export function onWhisper(fn: (s: WhisperState) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** She has downloaded it on this phone before (the files are in the cache). */
+export function whisperDownloaded(): boolean {
+  try {
+    return window.localStorage.getItem(READY_KEY) === WHISPER_MODEL;
+  } catch {
+    return false;
+  }
+}
+
+export function whisperSupported(): boolean {
+  return typeof window !== "undefined" && typeof WebAssembly === "object" && !!navigator.mediaDevices?.getUserMedia;
+}
+
+/** Load the model: downloads it the first time, reads the cache after that. */
+export function loadWhisper(): Promise<Transcriber> {
+  if (asr) return Promise.resolve(asr);
+  if (loading) return loading;
+  set({ kind: "loading", percent: 0 });
+  loading = (async () => {
+    const { pipeline, env } = await import("@huggingface/transformers");
+    env.allowLocalModels = false;
+    env.useBrowserCache = true;
+    // The runtime's own files are served by us, so they work offline too.
+    const wasm = env.backends.onnx.wasm;
+    if (wasm) wasm.wasmPaths = "/ort/";
+    const sizes = new Map<string, { loaded: number; total: number }>();
+    const p = await pipeline("automatic-speech-recognition", WHISPER_MODEL, {
+      device: "wasm",
+      dtype: { encoder_model: "q8", decoder_model_merged: "q8" },
+      progress_callback: (e: { status: string; file?: string; loaded?: number; total?: number }) => {
+        if (e.status !== "progress" || !e.file || !e.total) return;
+        sizes.set(e.file, { loaded: e.loaded ?? 0, total: e.total });
+        let loaded = 0;
+        let total = 0;
+        sizes.forEach((v) => {
+          loaded += v.loaded;
+          total += v.total;
+        });
+        set({ kind: "loading", percent: Math.min(99, Math.round((loaded / total) * 100)) });
+      },
+    });
+    asr = p as unknown as Transcriber;
+    try {
+      window.localStorage.setItem(READY_KEY, WHISPER_MODEL);
+    } catch {
+      // Storage blocked: it still works this session.
+    }
+    set({ kind: "ready" });
+    return asr;
+  })().catch((err: unknown) => {
+    loading = null;
+    set({ kind: "error", message: err instanceof Error ? err.message : String(err) });
+    throw err;
+  });
+  return loading;
+}
+
+/** Forget the model and free the space it takes on the phone. */
+export async function removeWhisper(): Promise<void> {
+  asr = null;
+  loading = null;
+  try {
+    window.localStorage.removeItem(READY_KEY);
+    const c = await caches.open("transformers-cache");
+    const keys = await c.keys();
+    await Promise.all(keys.filter((r) => r.url.includes("whisper")).map((r) => c.delete(r)));
+  } catch {
+    // Nothing to remove.
+  }
+  set({ kind: "none" });
+}
+
+/** A recording (any format the browser can play) as 16 kHz mono samples. */
+async function toSamples(blob: Blob): Promise<Float32Array> {
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  try {
+    const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+    if (audio.numberOfChannels === 1) return audio.getChannelData(0);
+    const a = audio.getChannelData(0);
+    const b = audio.getChannelData(1);
+    const mono = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i++) mono[i] = (a[i] + b[i]) / 2;
+    return mono;
+  } finally {
+    void ctx.close();
+  }
+}
+
+/** Turn a recording into text in her language, on the phone. */
+export async function transcribeLocally(blob: Blob, lang: Lang): Promise<string> {
+  const run = await loadWhisper();
+  const samples = await toSamples(blob);
+  const out = await run(samples, { language: WHISPER_LANG[lang] ?? LANG_INFO[lang].english.toLowerCase(), task: "transcribe" });
+  const text = Array.isArray(out) ? out.map((o) => o.text).join(" ") : out.text;
+  return text.trim();
+}

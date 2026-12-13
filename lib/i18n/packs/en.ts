@@ -113,6 +113,7 @@ const en: Pack = {
 
     modeBrowser: "Browser voice, no keys needed",
     modeHosted: "Hosted voice",
+    modeLocal: "On-phone AI listening, no network",
 
     visitTitle: "Antenatal home visit",
     filled: (n, total) => `${n} of ${total}`,
@@ -290,6 +291,13 @@ const en: Pack = {
     kbdType: "/ to type",
     searchName: "Search by name",
     saved: "Saved",
+    offlineTitle: "Listen without network",
+    offlineNote: "Download Didi's listening model once, on Wi-Fi (about 250 MB). Then she hears you even in airplane mode. It stays on this phone.",
+    offlineGet: "Download (250 MB)",
+    offlineGetting: (p) => `Downloading… ${p}%`,
+    offlineReady: "Ready: listens with no network",
+    offlineRemove: "Remove",
+    offlineFailed: "Download failed. Try again on Wi-Fi.",
     resumed: "Your unfinished visit is back. Carry on where you stopped.",
 
     runningTitle: "How this is running",

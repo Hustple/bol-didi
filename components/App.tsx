@@ -23,6 +23,7 @@ import { isLang, LANG_INFO, PACKS, personName, type Lang, type Pack } from "@/li
 import type { FieldKey, Heard, Line, Patient, Visit } from "@/lib/types";
 import { browserSttSupported, hostedSttSupported, listen, SttError, type ListenSession, type SttMode, type SttProblem } from "@/lib/voice/stt";
 import { playCue, unlockCues } from "@/lib/voice/cues";
+import { loadWhisper, whisperDownloaded, whisperSupported } from "@/lib/voice/whisper";
 import { browserVoices, createSpeaker, type Speaker } from "@/lib/voice/tts";
 
 type Ui = "idle" | "listening" | "thinking" | "speaking";
@@ -439,10 +440,18 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
     keepDraft(inVisit(flow) && flow.draft ? { day: boot.today, at: Date.now(), flow, lines, heard } : null);
   }, [boot, flow, lines, heard]);
 
+  // Offline with the listening model on the phone: load it now, in the
+  // background, so her first sentence is not the one that waits for it.
+  useEffect(() => {
+    if (!online && whisperDownloaded() && whisperSupported()) void loadWhisper().catch(() => {});
+  }, [online]);
+
   const sttMode = useCallback((): SttMode => {
     const b = bootRef.current;
     if (!b) return "none";
     if (b.caps.stt && navigator.onLine && !hostedDownRef.current && hostedSttSupported()) return "hosted";
+    // No network: Whisper on the phone, if she has downloaded it.
+    if ((!navigator.onLine || !b.browserStt) && whisperDownloaded() && whisperSupported()) return "local";
     return b.browserStt ? "browser" : "none";
   }, []);
 
@@ -934,7 +943,7 @@ export default function App({ profile, onProfile, onLock, onRestored }: AppProps
             {boot && (
               <a className="mode" href="#running" data-hosted={hosted || undefined}>
                 <i aria-hidden="true" />
-                {hosted ? t.modeHosted : t.modeBrowser}
+                {hosted ? t.modeHosted : !online && whisperDownloaded() ? t.modeLocal : t.modeBrowser}
               </a>
             )}
             {lines.length === 0 && !heard && !interim ? (
